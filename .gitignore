@@ -1,0 +1,47 @@
+# Arquivos originais do jogo e dumps (NUNCA versionar)
+originals/
+work/
+dist/
+build/
+x360 version/
+Estudo_FIN037/
+
+# Imagens de disco, arquivos compactados e assets proprietários
+*.zip
+*.7z
+*.rar
+*.rvz
+*.iso
+*.wbfs
+*.nkit.iso
+*.xex
+*.dol
+*.rel
+*.edb
+*.sfx
+*.musx
+*.bik
+*.bk2
+*.xma
+*.dsp
+*.nro
+*.nacp
+*.elf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# C/C++ e IDEs
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.pdb
+.vscode/
+.vs/
+CMakeUserPresets.json
