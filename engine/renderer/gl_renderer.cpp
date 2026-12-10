@@ -8,7 +8,7 @@
 #ifdef __SWITCH__
 #include <glad/glad.h>
 #else
-#include <glad/glad.h>
+#include "../platform/windows/gl_loader_win.hpp"
 #endif
 
 namespace rio {

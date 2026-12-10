@@ -77,7 +77,23 @@ O executável final é gerado em:
 
 ---
 
-## 5. Próximos Passos (Fase 3B → Fase 4)
+## 5. Build Nativo Windows x64 (Testes Rápidos no PC)
 
-- **Fase 3B:** Adicionar build nativo **Windows x64** (`CMake` + `SDL2` + OpenGL 3.3) compartilhando 100% de `engine/core`, `engine/renderer` e `engine/game` + HUD on-screen com FPS real e nome do personagem no Switch.
+O mesmo código-fonte de `engine/core`, `engine/renderer` e `engine/game` compila nativamente para **Windows x64** (`UCRT64 GCC` + `SDL2` + OpenGL 3.3 Core) sem emulador:
+
+```powershell
+C:\msys64\usr\bin\bash.exe -l "/c/caminho/para/o/repo/tools/build_windows.sh"
+```
+
+Isso gera `dist/windows/rio_definitive.exe` junto com as DLLs necessárias (`SDL2.dll` / `SDL3.dll`), pronto para executar diretamente no Windows:
+- **Setas Esq/Dir ou `Q`/`E`:** trocar entre os 8 personagens HD
+- **Mouse arrastar ou `WASD`:** girar e inclinar a câmera 360°
+- **Scroll do mouse ou Setas Cima/Baixo:** zoom
+- **`F`:** alternar wireframe | **`Espaço`:** pausar rotação | **`R`:** resetar câmera | **`ESC`:** sair
+- **Controle USB/Bluetooth (Xbox / Switch Pro):** suportado automaticamente via `SDL_GameController`
+
+---
+
+## 6. Próximos Passos (Fase 4)
+
 - **Fase 4:** Carregar arenas 3D completas (ex.: Garagem do Luiz `0x4010027F`), decodificar esqueleto/animações (`EXSkeleton` `0x0800000A`), áudio convertido via `vgmstream` e multiplayer local (1–4 Joy-Cons) rumo ao primeiro minigame jogável fiel!

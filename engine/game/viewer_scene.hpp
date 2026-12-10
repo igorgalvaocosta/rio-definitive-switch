@@ -34,6 +34,7 @@ public:
     void render(int width, int height);
 
     const char* current_character_name() const;
+    int current_index() const { return current_idx_; }
     int loaded_count() const { return loaded_count_; }
 
 private:
