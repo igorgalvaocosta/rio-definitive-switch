@@ -24,6 +24,7 @@ inline PFNGLDELETEPROGRAMPROC p_glDeleteProgram = nullptr;
 inline PFNGLUSEPROGRAMPROC p_glUseProgram = nullptr;
 inline PFNGLGETUNIFORMLOCATIONPROC p_glGetUniformLocation = nullptr;
 inline PFNGLUNIFORM1IPROC p_glUniform1i = nullptr;
+inline PFNGLUNIFORM1FPROC p_glUniform1f = nullptr;
 inline PFNGLUNIFORM3FPROC p_glUniform3f = nullptr;
 inline PFNGLUNIFORMMATRIX4FVPROC p_glUniformMatrix4fv = nullptr;
 
@@ -68,6 +69,7 @@ inline bool load_all_gl33() {
            load_fn(p_glUseProgram, "glUseProgram") &&
            load_fn(p_glGetUniformLocation, "glGetUniformLocation") &&
            load_fn(p_glUniform1i, "glUniform1i") &&
+           load_fn(p_glUniform1f, "glUniform1f") &&
            load_fn(p_glUniform2f, "glUniform2f") &&
            load_fn(p_glUniform3f, "glUniform3f") &&
            load_fn(p_glUniform4f, "glUniform4f") &&
@@ -103,6 +105,7 @@ inline bool load_all_gl33() {
 #define glUseProgram               rio_gl_win::p_glUseProgram
 #define glGetUniformLocation       rio_gl_win::p_glGetUniformLocation
 #define glUniform1i                rio_gl_win::p_glUniform1i
+#define glUniform1f                rio_gl_win::p_glUniform1f
 #define glUniform2f                rio_gl_win::p_glUniform2f
 #define glUniform3f                rio_gl_win::p_glUniform3f
 #define glUniform4f                rio_gl_win::p_glUniform4f

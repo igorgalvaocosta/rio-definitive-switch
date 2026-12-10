@@ -56,9 +56,10 @@ public:
     void shutdown();
 
     GpuMesh upload_skinned_mesh(const ModelData& data);
+    GpuMesh upload_prop_mesh(const ModelData& data);
     void destroy_mesh(GpuMesh& mesh);
 
-    GpuTexture upload_texture(const TextureData& data);
+    GpuTexture upload_texture(const TextureData& data, bool clamp_uv = false);
     void destroy_texture(GpuTexture& tex);
 
     GpuScene upload_scene(const SceneData& data);
@@ -84,6 +85,17 @@ public:
         Vec3 tint = {1.0f, 1.0f, 1.0f}
     );
 
+    void draw_static_mesh(
+        const GpuMesh& mesh,
+        const GpuTexture& tex,
+        const Mat4& model,
+        const Mat4& view,
+        const Mat4& proj,
+        const Vec3& cam_pos,
+        bool wireframe,
+        Vec3 tint = {1.0f, 1.0f, 1.0f}
+    );
+
     void draw_scene(
         const GpuScene& scene,
         const Mat4& model,
@@ -94,7 +106,7 @@ public:
     );
 
     void draw_pedestal(const Mat4& view, const Mat4& proj, float y_floor, float radius);
-    void draw_prop_sphere(const Mat4& model, const Mat4& view, const Mat4& proj, const Vec3& cam_pos, Vec3 color);
+    void draw_shadow_blob(const Mat4& view, const Mat4& proj, Vec3 pos, float radius, float alpha = 0.42f);
     void draw_ring(const Mat4& view, const Mat4& proj, Vec3 pos, float radius, Vec3 color);
 
 private:
@@ -104,7 +116,6 @@ private:
     uint32_t bg_vao_ = 0;
 
     GpuMesh pedestal_{};
-    GpuMesh sphere_{};
     GpuMesh ring_{};
 
     // Uniforms skinned
@@ -114,6 +125,7 @@ private:
     int su_cam_pos_ = -1;
     int su_use_tex_ = -1;
     int su_tint_ = -1;
+    int su_alpha_ = -1;
     int su_bones_ = -1;
 
     // Uniforms scene/static
@@ -123,6 +135,7 @@ private:
     int cu_cam_pos_ = -1;
     int cu_use_tex_ = -1;
     int cu_tint_ = -1;
+    int cu_alpha_ = -1;
     int cu_unlit_ = -1;
 };
 

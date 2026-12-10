@@ -58,14 +58,43 @@ def decompress_geom_block(data: bytes, entry: tuple[int, int, int, int]) -> byte
     return raw
 
 
-def parse_geom_asset_maps(data: bytes, block_count: int) -> dict[str, dict[int, int]]:
+def detect_asset_block_base(data: bytes, blocks: list[tuple[int, int, int, int]]) -> int:
+    """
+    Detecta se há blocos de cabeçalho de cena (0x0800000F) no início da tabela de blocos.
+    Quando existem K blocos 0x0800000F no início (como em arenas 3D), todos os índices
+    das seções 0x58 (texturas), 0x60 (materiais), 0x68 (malhas) e 0x70 (esqueletos)
+    são relativos a partir de `blk_base = K` (evitando erro off-by-one!).
+    """
+    base = 0
+    for i in range(min(4, len(blocks))):
+        blk = decompress_geom_block(data, blocks[i])
+        if len(blk) >= 4 and struct.unpack_from(">I", blk, 0)[0] == 0x0800000F:
+            base += 1
+        else:
+            break
+    return base
+
+
+def parse_geom_asset_maps(
+    data: bytes, block_count: int, blocks: list[tuple[int, int, int, int]] | None = None
+) -> dict[str, dict[int, int]]:
     """
     Lê as tabelas de assets (20 bytes/entrada) do cabeçalho GEOM v282:
       - 0x58: texturas (0x4020xxxx -> block_index)
       - 0x60: materiais (0x4030xxxx -> block_index)
       - 0x68: malhas (0x4040xxxx -> block_index)
       - 0x70: esqueletos (0x4050xxxx -> block_index)
+
+    Cada entrada de 20 bytes em `pos` contém:
+      +0x00 local_id, +0x04 asset_hc, +0x08 pad, +0x0C seq_idx, +0x10 ptr_flags.
+    O campo `ptr_flags >> 8` é um ponteiro relativo a partir de `pos + 16` direto
+    para a entrada correspondente de 16 bytes na tabela de blocos (`blk_off + idx * 16`),
+    resolvendo permutações e blocos auxiliares (0x0800000F / 0x08000093) com 100% de exatidão.
     """
+    v3c = struct.unpack_from(">I", data, 0x3C)[0]
+    blk_off = 0x3C + v3c
+    blk_base = detect_asset_block_base(data, blocks) if blocks is not None else 0
+
     def read_sec(sec_off: int) -> dict[int, int]:
         if sec_off + 8 > len(data):
             return {}
@@ -78,9 +107,15 @@ def parse_geom_asset_maps(data: bytes, block_count: int) -> dict[str, dict[int, 
             pos = ptr + i * 20
             if pos + 20 > len(data):
                 break
-            _local_id, asset_hc, _pad, bidx, _fl = struct.unpack_from(">5I", data, pos)
-            if 0 <= bidx < block_count:
-                out[asset_hc] = bidx
+            _local_id, asset_hc, _pad, seq_idx, ptr_flags = struct.unpack_from(">5I", data, pos)
+            target = (pos + 16) + (ptr_flags >> 8)
+            diff = target - blk_off
+            if diff >= 0 and (diff % 16) == 0 and (diff // 16) < block_count:
+                real_idx = diff // 16
+            else:
+                real_idx = seq_idx + blk_base
+            if 0 <= real_idx < block_count:
+                out[asset_hc] = real_idx
         return out
 
     return {
@@ -123,6 +158,7 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
 
     data_sz = struct.unpack_from(">I", blk, 0x24)[0]
     num_groups = struct.unpack_from(">H", blk, 0x34)[0]
+    flags38 = struct.unpack_from(">I", blk, 0x38)[0]
     flags3c = struct.unpack_from(">I", blk, 0x3C)[0]
     total_bones = blk[0x44]
     num_materials = struct.unpack_from(">I", blk, 0x54)[0]
@@ -189,43 +225,71 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
     chosen: tuple[int, int] | None = None
     best_score = -1.0
     for stride in stride_order:
-        vb_start = idx_off - vertex_count * stride
-        if vb_start < pos:
-            continue
-        test_n = min(64, vertex_count)
-        step_v = max(1, vertex_count // test_n)
-        valid = 0
-        nonzero = 0
-        checked = 0
-        for vi in range(0, vertex_count, step_v):
-            if checked >= test_n:
-                break
-            checked += 1
-            x, y, z = struct.unpack_from(">3f", blk, vb_start + vi * stride)
-            if (
-                math.isfinite(x)
-                and math.isfinite(y)
-                and math.isfinite(z)
-                and bmin[0] - eps <= x <= bmax[0] + eps
-                and bmin[1] - eps <= y <= bmax[1] + eps
-                and bmin[2] - eps <= z <= bmax[2] + eps
-            ):
-                valid += 1
-                if abs(x) > 1e-4 or abs(y) > 1e-4 or abs(z) > 1e-4:
-                    nonzero += 1
-        if valid == checked and checked > 0 and nonzero >= max(1, checked // 2):
-            # Preferência pelo stride canônico com maior quantidade de vértices reais não-nulos
-            score = nonzero + (2.0 if (is_skinned_flag and stride == 48) or (not is_skinned_flag and stride in (28, 32, 36)) else 0.0)
-            if score > best_score:
-                best_score = score
-                chosen = (vb_start, stride)
-                if (is_skinned_flag and stride == 48) or (not is_skinned_flag and stride == 28):
+        uv_off_try = 0x18 if stride >= 28 else 0x10
+        # No Xbox 360 o Index Buffer pode ter padding de alinhamento (0 ou 16 B) após o VB
+        for pad in (0, 16, 8, 4, 12):
+            vb_start = idx_off - pad - vertex_count * stride
+            if vb_start < pos:
+                continue
+            test_n = min(64, vertex_count)
+            step_v = max(1, vertex_count // test_n)
+            valid = 0
+            nonzero = 0
+            good_uv = 0
+            checked = 0
+            for vi in range(0, vertex_count, step_v):
+                if checked >= test_n:
                     break
+                checked += 1
+                voff = vb_start + vi * stride
+                x, y, z = struct.unpack_from(">3f", blk, voff)
+                if (
+                    math.isfinite(x)
+                    and math.isfinite(y)
+                    and math.isfinite(z)
+                    and bmin[0] - eps <= x <= bmax[0] + eps
+                    and bmin[1] - eps <= y <= bmax[1] + eps
+                    and bmin[2] - eps <= z <= bmax[2] + eps
+                ):
+                    valid += 1
+                    if abs(x) > 1e-4 or abs(y) > 1e-4 or abs(z) > 1e-4:
+                        nonzero += 1
+                    u, v = struct.unpack_from(">2e", blk, voff + uv_off_try)
+                    if math.isfinite(u) and math.isfinite(v) and abs(u) <= 32.0 and abs(v) <= 32.0:
+                        good_uv += 1
+            if valid == checked and checked > 0 and nonzero >= max(1, checked // 2):
+                # Preferência por padding 0/16, UVs sãos, encaixe justo no espaço pos..idx_off e stride canônico
+                head_rem = vb_start - pos
+                tight_bonus = 4.0 if (0 <= head_rem <= max(4096, vertex_count * 2)) else 0.0
+                score = (
+                    nonzero
+                    + good_uv * 1.5
+                    + tight_bonus
+                    + (3.0 if pad == 0 else (1.5 if pad == 16 else 0.0))
+                    + (2.5 if (is_skinned_flag and stride == 48) or (not is_skinned_flag and stride in (28, 32, 36, 40)) else 0.0)
+                )
+                if score > best_score:
+                    best_score = score
+                    chosen = (vb_start, stride)
+        if chosen is not None and ((is_skinned_flag and chosen[1] == 48) or (not is_skinned_flag and chosen[1] == 28)):
+            if best_score >= min(64, vertex_count) * 2.0 + 4.0:
+                break
 
     if chosen is None:
         return None
 
     vb_start, stride = chosen
+    # Se houve bloco extra apos o Index Buffer (ex.: footer de 16 B em blk182 f38=0xC0008004),
+    # o Index Buffer real comeca imediatamente apos o Vertex Buffer (vb_start + vertex_count * stride)!
+    idx_after_vb = vb_start + vertex_count * stride
+    if idx_after_vb != idx_off and idx_after_vb + index_count * 2 <= len(blk):
+        raw_cur = struct.unpack_from(f">{index_count}H", blk, idx_off)
+        raw_alt = struct.unpack_from(f">{index_count}H", blk, idx_after_vb)
+        bad_cur = sum(1 for x in raw_cur if x >= vertex_count)
+        bad_alt = sum(1 for x in raw_alt if x >= vertex_count)
+        if bad_alt < bad_cur:
+            idx_off = idx_after_vb
+
     kind = "skinned_morph" if (flags3c & 0x80000000) else ("skinned" if is_skinned_flag or stride >= 48 else "static")
     uv_off = 0x18 if stride >= 28 else 0x10
 
@@ -276,6 +340,7 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
     return {
         "kind": kind,
         "flags": flags3c,
+        "flags38": flags38,
         "stride": stride,
         "num_groups": num_groups,
         "num_materials": num_materials,

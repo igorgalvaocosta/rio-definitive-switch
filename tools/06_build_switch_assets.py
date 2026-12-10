@@ -1,34 +1,21 @@
 #!/usr/bin/env python3
 """
-Rio Definitive Edition — Ferramenta 06 (v2): Construtor Completo de Assets (PC & Nintendo Switch).
+Rio Definitive Edition — Ferramenta 06 (v3): Construtor Completo de Assets Autênticos (PC & Nintendo Switch).
 
-Gera ativos binários Little-Endian otimizados para ARM64 (Switch) e x64 (Windows) a partir
-da cópia legal da ISO de Xbox 360 (`Rio (USA, Europe).iso`):
-
-  1. Personagens Jogáveis (`RMDL v2` com GPU skinning real + `RTEX v1` 1024x1024):
-       Header (1192 bytes):
-         magic[4]            = b"RMDL"
-         version (u32)       = 2
-         vert_cnt (u32)
-         idx_cnt  (u32)
-         bbox_min[3f], bbox_max[3f]
-         bone_centroids[96][3f]  (centroide 3D médio de cada osso em T-pose para animação GPU)
-       Vertex (`vert_cnt * 52 bytes`):
-         pos (3f), normal (3f), uv (2f), bone_ids (4u8), bone_weights (4f)
-       Index (`idx_cnt * 2 bytes`, u16 LE)
-
-  2. Arenas 3D Reais Multi-Texturizadas (`RSCE v1`):
-       Header: magic=b"RSCE", version=1, tex_cnt, mesh_cnt, bbox_min[3f], bbox_max[3f]
-       Textures: [w(u16), h(u16), rgba8 bytes] * tex_cnt
-       Submeshes (agrupados por textura difusa real):
-         [tex_idx(i32), vert_cnt(u32), idx_cnt(u32), verts(32B: pos3,nrm3,uv2), indices(u32)]
-
-  3. Arte HD da Tela de Título (`title_blu.rtex`, 1024x1024 de 0x40100076 blk20).
-  4. Beatmaps rítmicos reais (`rhythm_0.tsv` .. `rhythm_4.tsv` de 0xFE000000..04).
-  5. Trilhas sonoras e SFX reais decodificados de `DATA/File_COM.000` (`MUSX v10`) via vgmstream-cli.
-
-Uso:
-  python tools/06_build_switch_assets.py --iso "work/x360_image/Rio (USA, Europe).iso" --output "dist/switch/rio_definitive/assets"
+Extrai e converte 100% de recursos reais da ISO de Xbox 360 (`Rio (USA, Europe).iso`),
+sem placeholders sintéticos:
+  1. 8 Personagens Jogáveis (`RMDL v2` com GPU skinning real + `RTEX v1` 1024x1024 HD).
+  2. 6 Modelos 3D Reais de Frutas Tropicais (`prop_*.rmdl` + `prop_*_diffuse.rtex`):
+       Maçã, Banana, Laranja, Melancia Inteira, Fatia de Melancia e Tomate.
+  3. Fonte Cartoon Oficial do Rio (`rio_font.rtex` 256x512 + `rio_font.rfnt` 44 glifos com contorno).
+  4. Pacote Completo de UI/HUD Oficial do Xbox 360 (`ui/*.rtex`):
+       Logo Rio HD, fundos tropicais/confete, botões verde/azul desenhados à mão,
+       6 retratos ovais, 4 placas curvas de pontuação por jogador, placa festiva do timer,
+       penas coloridas, miniaturas das fases e artes HD de corpo inteiro dos personagens.
+  5. Arenas 3D Reais Multi-Texturizadas em Full HD (`RSCE v1`, até 1024x1024,
+       com ponteiros `ptr_flags >> 8` exatos, piso de concreto 1024x1024 recuperado
+       e filtros contra overlays aditivos `0x40F00051`).
+  6. Beatmaps rítmicos reais (`rhythm_0..4.tsv`) e trilhas sonoras reais (`MUSX v10` -> WAV).
 """
 
 from __future__ import annotations
@@ -68,11 +55,52 @@ CAST_SPECS = [
     ("luiz", "Luiz", 0x401001B5, [4, 5], 2),
 ]
 
+# 6 Modelos 3D reais de frutas tropicais (id, nome, hashcode_edb, mesh_blk, tex_blk)
+FRUIT_PROP_SPECS = [
+    ("prop_apple", "Maca", 0x401001EF, 3, 0),
+    ("prop_banana", "Banana", 0x401001AB, 5, 1),
+    ("prop_orange", "Laranja", 0x401001AB, 6, 1),
+    ("prop_melon", "Melancia", 0x401001AB, 7, 0),
+    ("prop_slice", "Fatia de Melancia", 0x4010024D, 35, 13),
+    ("prop_tomato", "Tomate", 0x4010024D, 28, 10),
+]
+
+# Texturas oficiais de UI, Logo, Menus, Retratos e HUD (out_rel_path, edb_hc, blk_idx)
+UI_TEXTURE_SPECS = [
+    ("ui/logo_rio.rtex", 0x40100078, 83),         # Logo oficial Rio transparente (512x256 ARGB)
+    ("ui/bg_yellow.rtex", 0x4010006D, 0),         # Fundo amarelo floral tropical oficial (512x512 DXT1)
+    ("ui/bg_confetti.rtex", 0x40100078, 47),      # Fundo azul radial com confetes (1024x512 ARGB)
+    ("ui/banner_beach.rtex", 0x40100078, 28),     # Banner Copacabana com logo Rio (1024x512 ARGB)
+    ("ui/buttons.rtex", 0x4010006D, 1),           # Botao verde (topo) e azul (base) oficiais (256x128 ARGB)
+    ("ui/scroll_panel.rtex", 0x4010006D, 2),      # Pergaminho azul tropical oficial (512x512 ARGB)
+    ("ui/monkey_panel.rtex", 0x4010006D, 9),      # Painel azul translucido com sagui (512x512 DXT5)
+    ("ui/feathers.rtex", 0x4010006D, 10),         # 4 penas coloridas (vermelho/azul/amarelo/verde)
+    ("ui/hud_portraits.rtex", 0x4010006C, 8),     # 6 retratos ovais (Blu, Jade, Nico, Rafael, Eva, Pedro)
+    ("ui/hud_bars.rtex", 0x4010006C, 27),         # 4 barras de pontuacao coloridas com relevo
+    ("ui/hud_badge_blue.rtex", 0x4010006C, 49),   # Placa curva HUD P1 Azul
+    ("ui/hud_badge_green.rtex", 0x4010006C, 53),  # Placa curva HUD P2 Verde
+    ("ui/hud_badge_red.rtex", 0x4010006C, 45),    # Placa curva HUD P3 Vermelho
+    ("ui/hud_badge_yellow.rtex", 0x4010006C, 52), # Placa curva HUD P4 Amarelo
+    ("ui/hud_timer.rtex", 0x4010006C, 46),        # Placa festiva azul com estrelas e serpentinas
+    ("ui/hud_pill_blue.rtex", 0x4010006C, 22),    # Faixa azul estrelada
+    ("ui/thumb_luiz.rtex", 0x4010006D, 63),       # Miniatura oficial Garagem do Luiz
+    ("ui/thumb_beach.rtex", 0x4010006D, 66),      # Miniatura oficial Praia de Copacabana
+    ("ui/thumb_samba.rtex", 0x4010006D, 69),      # Miniatura oficial Clube do Samba
+    ("ui/art_blu.rtex", 0x40100078, 85),          # Arte HD transparente Blu voando
+    ("ui/art_jade.rtex", 0x40100078, 93),         # Arte HD transparente Jade voando
+    ("ui/art_rafael.rtex", 0x40100078, 75),       # Arte HD transparente Rafael
+    ("ui/art_eva.rtex", 0x40100078, 89),          # Arte HD transparente Eva voando
+    ("ui/art_nico.rtex", 0x40100078, 87),         # Arte HD transparente Nico voando
+    ("ui/art_pedro.rtex", 0x40100078, 81),        # Arte HD transparente Pedro
+    ("ui/art_nigel.rtex", 0x40100078, 56),        # Arte HD transparente Nigel
+    ("ui/art_luiz.rtex", 0x40100078, 57),         # Arte HD transparente Luiz
+]
+
 # Arenas 3D reais selecionadas (id, nome, hashcode_edb, max_tex_dim)
 ARENA_SPECS = [
-    ("arena_luiz", "Garagem do Luiz", 0x4010027F, 256),
-    ("arena_rio", "Praca do Rio", 0x40100283, 256),
-    ("arena_carnaval", "Avenida do Carnaval", 0x40100233, 256),
+    ("arena_luiz", "Garagem do Luiz", 0x4010027F, 1024),
+    ("arena_rio", "Praca do Rio", 0x40100283, 512),
+    ("arena_carnaval", "Avenida do Carnaval", 0x40100233, 512),
 ]
 
 # Beatmaps TSV originais em DATA/FILELIST.000
@@ -86,14 +114,14 @@ RHYTHM_HCS = [
 
 # Trilhas musicais reais em DATA/File_COM.000 (MUSX v10 DAT8)
 MUSIC_HCS = [
-    ("bgm_menu.wav", 0x5040061A, 70.0),   # Musica continua 2ch stereo
-    ("bgm_game.wav", 0x504008B6, 85.0),   # Trilha energetica de minigame
-    ("bgm_samba.wav", 0x504006A3, 85.0),  # Trilha ritmica de Carnaval
+    ("bgm_menu.wav", 0x5040061A, 70.0),
+    ("bgm_game.wav", 0x504008B6, 85.0),
+    ("bgm_samba.wav", 0x504006A3, 85.0),
 ]
 
 
 def downsample_rgba(rgba: bytes | bytearray, w: int, h: int, max_dim: int) -> tuple[int, int, bytearray]:
-    """Redimensiona textura RGBA8 mantendo proporção (nearest/box rápido) até max_dim."""
+    """Redimensiona textura RGBA8 mantendo proporção até max_dim."""
     if w <= max_dim and h <= max_dim:
         return w, h, bytearray(rgba)
     scale = max(w, h) / max_dim
@@ -111,28 +139,43 @@ def downsample_rgba(rgba: bytes | bytearray, w: int, h: int, max_dim: int) -> tu
 
 
 def write_rtex(path: Path, w: int, h: int, rgba: bytes | bytearray) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     header = struct.pack("<4sIHHI", b"RTEX", 1, w, h, 1)
     path.write_bytes(header + bytes(rgba))
 
 
-def write_rmdl_v2(path: Path, body_mesh: dict, head_mesh: dict | None) -> tuple[int, int]:
-    """Exporta personagem com skinning GPU real (RMDL v2) + centroides dos 96 ossos."""
-    verts: list[tuple[float, float, float, float, float, float, float, float, int, int, int, int, float, float, float, float]] = []
+def write_rmdl_v2(
+    path: Path, body_mesh: dict, head_mesh: dict | None, recenter_prop: bool = False
+) -> tuple[int, int]:
+    """Exporta malha em RMDL v2 (personagem skinned ou prop 3D estático)."""
+    verts: list[tuple] = []
     indices: list[int] = []
 
     bmin = [1e9, 1e9, 1e9]
     bmax = [-1e9, -1e9, -1e9]
-
-    # Acumuladores de centroide por osso
     bone_sum = [[0.0, 0.0, 0.0, 0.0] for _ in range(MAX_BONES)]
+
+    # Se for prop (fruta), centraliza X/Z e normaliza altura para [0 .. 1] ou escala natural centrada
+    off_x = off_y = off_z = 0.0
+    if recenter_prop:
+        xs = [p[0] for p in body_mesh["positions"]]
+        ys = [p[1] for p in body_mesh["positions"]]
+        zs = [p[2] for p in body_mesh["positions"]]
+        off_x = 0.5 * (min(xs) + max(xs))
+        off_y = 0.5 * (min(ys) + max(ys))
+        off_z = 0.5 * (min(zs) + max(zs))
 
     def add_mesh(m: dict, force_bone: int | None) -> None:
         v_base = len(verts)
         sw_list = m.get("skin_weights") or []
-        has_sw = len(sw_list) == m["vertex_count"]
+        has_sw = (not recenter_prop) and (len(sw_list) == m["vertex_count"])
 
         for vi in range(m["vertex_count"]):
             x, y, z = m["positions"][vi]
+            if recenter_prop:
+                x -= off_x
+                y -= off_y
+                z -= off_z
             nx, ny, nz = m["normals"][vi]
             u, v = m["uvs"][vi]
             bmin[0] = min(bmin[0], x); bmax[0] = max(bmax[0], x)
@@ -170,9 +213,8 @@ def write_rmdl_v2(path: Path, body_mesh: dict, head_mesh: dict | None) -> tuple[
             indices.append(b + v_base)
             indices.append(c + v_base)
 
-    add_mesh(body_mesh, force_bone=None)
+    add_mesh(body_mesh, force_bone=0 if recenter_prop else None)
     if head_mesh is not None:
-        # Cabeça/bico morph usa slot dedicado 95 (acompanha suavemente o topo/pescoço!)
         add_mesh(head_mesh, force_bone=MAX_BONES - 1)
 
     if len(verts) > 65535:
@@ -203,41 +245,124 @@ def write_rmdl_v2(path: Path, body_mesh: dict, head_mesh: dict | None) -> tuple[
         out += struct.pack("<8f4B4f", *v)
     out += struct.pack(f"<{len(indices)}H", *indices)
 
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(out)
     return len(verts), len(indices) // 3
 
 
-def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int = 256) -> dict:
+def build_rio_font(iso_path: Path, out_dir: Path) -> None:
+    """Exporta a fonte cartoon oficial de Rio (0x401001F6 blk00) como rio_font.rtex + rio_font.rfnt."""
+    edb, _ = load_x360_edb_from_iso(iso_path, 0x401001F6)
+    blocks = parse_geom_block_table(edb)
+    tex = decode_extexture_x360(decompress_geom_block(edb, blocks[0]))
+    assert tex is not None
+    w, h, rgba = tex["width"], tex["height"], tex["rgba"]
+    write_rtex(out_dir / "ui" / "rio_font.rtex", w, h, rgba)
+
+    # Segmentação exata de linhas e glifos via canal alfa (> 25)
+    def alpha_rows() -> list[tuple[int, int]]:
+        spans = []
+        in_s = False
+        s0 = 0
+        for y in range(h):
+            row = y * w * 4
+            has = any(rgba[row + x * 4 + 3] > 25 for x in range(w))
+            if has and not in_s:
+                s0 = y; in_s = True
+            elif not has and in_s:
+                spans.append((s0, y - 1)); in_s = False
+        if in_s:
+            spans.append((s0, h - 1))
+        return spans
+
+    def alpha_cols(y0: int, y1: int) -> list[tuple[int, int]]:
+        spans = []
+        in_s = False
+        s0 = 0
+        for x in range(w):
+            has = any(rgba[(y * w + x) * 4 + 3] > 25 for y in range(y0, y1 + 1))
+            if has and not in_s:
+                s0 = x; in_s = True
+            elif not has and in_s:
+                spans.append((s0, x - 1)); in_s = False
+        if in_s:
+            spans.append((s0, w - 1))
+        return spans
+
+    row_chars = ["+-01234", "56789A", "BCDEF", "GHIJKL", "MNOPQ", "RSTUV", "WXYZ!", "#?:=."]
+    rows = alpha_rows()
+    glyphs: list[tuple[int, float, float, float, float, float]] = []
+    for ri, (y0, y1) in enumerate(rows):
+        if ri >= len(row_chars):
+            break
+        cols = alpha_cols(y0, y1)
+        chars = row_chars[ri]
+        assert len(cols) == len(chars), f"Font row {ri}: {len(cols)} != {len(chars)}"
+        for ci, ch in enumerate(chars):
+            x0, x1 = cols[ci]
+            # Pequena margem de 1px para suavização bilinear sem sangrar glifo vizinho
+            px0 = max(0, x0 - 1)
+            px1 = min(w - 1, x1 + 1)
+            py0 = max(0, y0 - 1)
+            py1 = min(h - 1, y1 + 1)
+            u0 = px0 / float(w)
+            v0 = py0 / float(h)
+            u1 = (px1 + 1) / float(w)
+            v1 = (py1 + 1) / float(h)
+            aspect = (px1 - px0 + 1) / float(max(1, py1 - py0 + 1))
+            glyphs.append((ord(ch), u0, v0, u1, v1, aspect))
+
+    rfnt = bytearray(struct.pack("<4sII", b"RFNT", 1, len(glyphs)))
+    for code, u0, v0, u1, v1, aspect in glyphs:
+        rfnt += struct.pack("<B3x5f", code, u0, v0, u1, v1, aspect)
+    (out_dir / "ui" / "rio_font.rfnt").write_bytes(rfnt)
+    print(f"  [OK] ui/rio_font.rtex ({w}x{h} {tex['fmt_name']}) + rio_font.rfnt ({len(glyphs)} glifos)", flush=True)
+
+
+def build_ui_pack(iso_path: Path, out_dir: Path) -> None:
+    """Extrai todas as texturas reais de UI/HUD/Menus/Artes agrupando leitura por EDB."""
+    by_edb: dict[int, list[tuple[str, int]]] = {}
+    for rel_path, hc, bidx in UI_TEXTURE_SPECS:
+        by_edb.setdefault(hc, []).append((rel_path, bidx))
+
+    for hc, items in by_edb.items():
+        edb, _ = load_x360_edb_from_iso(iso_path, hc)
+        blocks = parse_geom_block_table(edb)
+        for rel_path, bidx in items:
+            t = decode_extexture_x360(decompress_geom_block(edb, blocks[bidx]))
+            assert t is not None, f"Falha ao decodificar 0x{hc:08X} blk{bidx}"
+            write_rtex(out_dir / rel_path, t["width"], t["height"], t["rgba"])
+            print(f"  [OK] {rel_path:28s} ({t['width']:4d}x{t['height']:<4d} {t['fmt_name']})", flush=True)
+
+
+def build_fruit_props(iso_path: Path, out_dir: Path) -> None:
+    """Extrai os 6 modelos 3D reais de frutas tropicais (sem esferas!)."""
+    by_edb: dict[int, list[tuple[str, str, int, int]]] = {}
+    for pid, label, hc, mbi, tbi in FRUIT_PROP_SPECS:
+        by_edb.setdefault(hc, []).append((pid, label, mbi, tbi))
+
+    for hc, items in by_edb.items():
+        edb, _ = load_x360_edb_from_iso(iso_path, hc)
+        blocks = parse_geom_block_table(edb)
+        for pid, label, mbi, tbi in items:
+            m = parse_exmesh_x360(decompress_geom_block(edb, blocks[mbi]))
+            t = decode_extexture_x360(decompress_geom_block(edb, blocks[tbi]))
+            assert m is not None and t is not None, f"Falha fruta {pid} (0x{hc:08X} m={mbi} t={tbi})"
+            vc, tc = write_rmdl_v2(out_dir / f"{pid}.rmdl", m, None, recenter_prop=True)
+            write_rtex(out_dir / f"{pid}_diffuse.rtex", t["width"], t["height"], t["rgba"])
+            print(f"  [OK] {pid:14s} ({label:18s}): {vc:3d} verts, {tc:3d} tris | {t['width']}x{t['height']} {t['fmt_name']}", flush=True)
+
+
+def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int = 1024) -> dict:
     """Extrai arena 3D completa com materiais e texturas reais do Xbox 360 para RSCE v1."""
     edb, _ = load_x360_edb_from_iso(iso_path, hc)
     blocks = parse_geom_block_table(edb)
-    amap = parse_geom_asset_maps(edb, len(blocks))
+    amap = parse_geom_asset_maps(edb, len(blocks), blocks=blocks)
 
-    # 1. Mapeia cada EXMaterial -> melhor bloco de textura difusa (prioriza DXT1/DXT5/ARGB, evita DXN normal map)
     tex_hc_to_blk = amap["textures"]
     decoded_tex_cache: dict[int, tuple[int, int, bytearray] | None] = {}
     tex_blk_to_idx: dict[int, int] = {}
     packed_textures: list[tuple[int, int, bytearray]] = []
-
-    def is_normal_or_mask_rgba(rgba: bytes | bytearray, w: int, h: int) -> bool:
-        """Detecta normal maps (lilás/azulados) mesmo quando salvos em DXT1/DXT5."""
-        step = max(1, (w * h) // 1024)
-        rs = gs = bs = n = 0
-        for i in range(0, w * h * 4, step * 4):
-            rs += rgba[i]
-            gs += rgba[i + 1]
-            bs += rgba[i + 2]
-            n += 1
-        if n == 0:
-            return False
-        ar, ag, ab = rs / n, gs / n, bs / n
-        # Normal map tangent-space clássico: R~128, G~128, B>185
-        if ab > 180 and 85 < ar < 175 and 85 < ag < 175:
-            return True
-        # Máscara magenta/roxa pura (R alto, G baixo, B alto)
-        if ar > 150 and ab > 150 and ag < 95:
-            return True
-        return False
 
     def get_tex_index(tex_blk: int) -> int:
         if tex_blk < 0 or tex_blk >= len(blocks):
@@ -247,7 +372,7 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
         if tex_blk not in decoded_tex_cache:
             raw_b = decompress_geom_block(edb, blocks[tex_blk])
             t = decode_extexture_x360(raw_b)
-            if t is None or t["fmt_name"] == "DXN_BC5" or is_normal_or_mask_rgba(t["rgba"], t["width"], t["height"]):
+            if t is None or t["fmt_name"] == "DXN_BC5":
                 decoded_tex_cache[tex_blk] = None
             else:
                 decoded_tex_cache[tex_blk] = downsample_rgba(t["rgba"], t["width"], t["height"], max_tex_dim)
@@ -260,16 +385,17 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
         tex_blk_to_idx[tex_blk] = idx
         return idx
 
-    mat_hc_to_tex_idx: dict[int, int] = {}
+    # Mapeia cada EXMaterial -> (tex_idx, shader_hc)
+    # Com ponteiro ptr_flags >> 8 exato, slot 0 (s0) é SEMPRE a textura difusa real!
+    mat_hc_info: dict[int, tuple[int, int]] = {}
     for mhc, mbidx in amap["materials"].items():
         mblk = decompress_geom_block(edb, blocks[mbidx])
         mat = parse_exmaterial(mblk)
         if not mat:
             continue
+        sh_hc = mat["shader_hc"]
         chosen_tidx = -1
-        # Testa slots do último para o primeiro quando há 3+ texturas (em EngineXT o difuso muitas vezes fica em s0 ou s2; evita normal maps!)
-        candidates = list(mat["textures"])
-        for thc, _sflg in candidates:
+        for thc, _sflg in mat["textures"]:
             tblk = tex_hc_to_blk.get(thc, -1)
             if tblk < 0:
                 continue
@@ -277,10 +403,9 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
             if tidx >= 0:
                 chosen_tidx = tidx
                 break
-        mat_hc_to_tex_idx[mhc] = chosen_tidx
+        mat_hc_info[mhc] = (chosen_tidx, sh_hc)
 
-    # 2. Agrupa todos os submeshes válidos das malhas da arena por tex_idx (batching de draw calls!)
-    batches: dict[int, tuple[list[tuple[float, float, float, float, float, float, float, float]], list[int]]] = {}
+    batches: dict[int, tuple[list[tuple], list[int]]] = {}
     bmin = [1e9, 1e9, 1e9]
     bmax = [-1e9, -1e9, -1e9]
     mesh_blks = sorted(set(amap["meshes"].values()))
@@ -292,10 +417,11 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
         m = parse_exmesh_x360(blk)
         if m is None:
             continue
-        # Exige strides canônicos de geometria estática de cenário (rejeita malhas de sombra/colisão com stride < 28)
-        if m["stride"] not in (28, 32, 36):
+        if m["stride"] not in (28, 32, 36, 40):
             continue
-        # Filtra malhas degeneradas/colapsadas ou skyboxes gigantes (> 300m)
+        # Pula malhas dinamicas/strip com bit 0 em flags38 (ex.: obstaculos destrutiveis blk181/183/185)
+        if m.get("flags38", 0) & 0x01:
+            continue
         xs = [p[0] for p in m["positions"]]
         ys = [p[1] for p in m["positions"]]
         zs = [p[2] for p in m["positions"]]
@@ -304,20 +430,22 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
         span_z = max(zs) - min(zs)
         if max(span_x, span_y, span_z) > 300.0 or max(span_x, span_y, span_z) < 0.2:
             continue
-        # Rejeita malhas colapsadas ou com muitos vértices zerados/estranhos
-        zeros = sum(1 for x, y, z in m["positions"] if abs(x) < 1e-3 and abs(y) < 1e-3 and abs(z) < 1e-3)
-        if zeros > len(m["positions"]) * 0.12:
+
+        # Rejeita malhas com UVs corrompidos/multi-stream (ex.: obstáculos sobrepostos de outros minigames blk181/183/185)
+        bad_uvs = sum(1 for u, v in m["uvs"] if abs(u) > 64.0 or abs(v) > 64.0)
+        if bad_uvs > max(32, len(m["uvs"]) * 0.08):
             continue
-        # Verifica coerência de arestas nos primeiros 200 triângulos (se >20% forem gigantes/rasgados, pula bloco!)
+
+        # Verifica coerência de arestas (permite pisos grandes de até 24m como blk182!)
         sample_tris = m["triangles"][: min(300, len(m["triangles"]))]
         bad_edges = 0
         for a, b, c in sample_tris:
             pa, pb, pc = m["positions"][a], m["positions"][b], m["positions"][c]
             d1 = max(abs(pa[0] - pb[0]), abs(pa[1] - pb[1]), abs(pa[2] - pb[2]))
             d2 = max(abs(pb[0] - pc[0]), abs(pb[1] - pc[1]), abs(pb[2] - pc[2]))
-            if d1 > 10.0 or d2 > 10.0:
+            if d1 > 24.0 or d2 > 24.0:
                 bad_edges += 1
-        if sample_tris and bad_edges > len(sample_tris) * 0.22:
+        if sample_tris and bad_edges > len(sample_tris) * 0.25:
             continue
 
         used_meshes += 1
@@ -328,7 +456,10 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
         for sub in m["submeshes"]:
             if not sub["triangles"]:
                 continue
-            tidx = mat_hc_to_tex_idx.get(sub["material_hc"], -1)
+            tidx, sh_hc = mat_hc_info.get(sub["material_hc"], (-1, 0))
+            # Pula shaders de decalque aditivo/glow (0x40F00051) no passe opaco para evitar retângulos pretos sobre o chão!
+            if sh_hc == 0x40F00051:
+                continue
             if tidx not in batches:
                 batches[tidx] = ([], [])
             b_verts, b_idxs = batches[tidx]
@@ -337,8 +468,8 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
             for a, b, c in sub["triangles"]:
                 pa, pb, pc = pos[a], pos[b], pos[c]
                 if (
-                    abs(pa[0] - pb[0]) > 14.0 or abs(pa[2] - pb[2]) > 14.0 or abs(pa[1] - pb[1]) > 14.0
-                    or abs(pb[0] - pc[0]) > 14.0 or abs(pb[2] - pc[2]) > 14.0 or abs(pb[1] - pc[1]) > 14.0
+                    abs(pa[0] - pb[0]) > 24.0 or abs(pa[2] - pb[2]) > 24.0 or abs(pa[1] - pb[1]) > 24.0
+                    or abs(pb[0] - pc[0]) > 24.0 or abs(pb[2] - pc[2]) > 24.0 or abs(pb[1] - pc[1]) > 24.0
                 ):
                     continue
                 for vi in (a, b, c):
@@ -349,6 +480,11 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
                         x, y, z = pos[vi]
                         nx, ny, nz = nrm[vi]
                         u, v = uvs[vi]
+                        # Clampa eventuais vértices isolados com UV infinito/absurdo
+                        if not math.isfinite(u) or abs(u) > 64.0:
+                            u = 0.0
+                        if not math.isfinite(v) or abs(v) > 64.0:
+                            v = 0.0
                         b_verts.append((x, y, z, nx, ny, nz, u, v))
                         if abs(x) < 200 and abs(y) < 100 and abs(z) < 200:
                             bmin[0] = min(bmin[0], x); bmax[0] = max(bmax[0], x)
@@ -357,7 +493,6 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
                     b_idxs.append(nv)
                 total_tris += 1
 
-    # 3. Serializa RSCE v1
     valid_batches = [(tidx, v, i) for tidx, (v, i) in sorted(batches.items()) if i]
     out = bytearray()
     out += struct.pack(
@@ -378,6 +513,7 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
             out += struct.pack("<8f", *vt)
         out += struct.pack(f"<{len(b_idxs)}I", *b_idxs)
 
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(out)
     return {
         "meshes_used": used_meshes,
@@ -390,7 +526,7 @@ def build_arena_rsce(iso_path: Path, hc: int, out_path: Path, max_tex_dim: int =
 
 
 def trim_wav_to_stereo_22k(src_wav: Path, dst_wav: Path, max_seconds: float) -> None:
-    """Reamostra/apara WAV para 22050 Hz Stereo 16-bit (leve para RAM do Switch e instantâneo no PC)."""
+    """Reamostra/apara WAV para 22050 Hz Stereo 16-bit."""
     with wave.open(str(src_wav), "rb") as w_in:
         nch = w_in.getnchannels()
         sw = w_in.getsampwidth()
@@ -402,7 +538,6 @@ def trim_wav_to_stereo_22k(src_wav: Path, dst_wav: Path, max_seconds: float) -> 
         dst_wav.write_bytes(src_wav.read_bytes())
         return
 
-    # Downsample simples 2:1 se sr >= 44000 e garante 2 canais
     step = 2 if sr >= 40000 else 1
     out_sr = sr // step
     total_samples = len(raw) // 2
@@ -413,15 +548,11 @@ def trim_wav_to_stereo_22k(src_wav: Path, dst_wav: Path, max_seconds: float) -> 
     for i in range(0, total_samples - nch + 1, frame_stride):
         if nch == 1:
             s0 = samples[i]
-            out_s.append(s0)
-            out_s.append(s0)
+            out_s.append(s0); out_s.append(s0)
         elif nch == 2:
-            out_s.append(samples[i])
-            out_s.append(samples[i + 1])
+            out_s.append(samples[i]); out_s.append(samples[i + 1])
         else:
-            # Mixa pares estéreo de canais múltiplos (ex.: 10ch / 14ch interativos -> stereo)
-            l_acc = 0
-            r_acc = 0
+            l_acc = r_acc = 0
             pairs = nch // 2
             for p in range(pairs):
                 l_acc += samples[i + p * 2]
@@ -440,7 +571,6 @@ def build_audio_assets(iso_path: Path, out_dir: Path, vgmstream_exe: Path) -> in
     if not vgmstream_exe.exists():
         print(f"[SKIP AUDIO] vgmstream-cli não encontrado em {vgmstream_exe}")
         return 0
-
     cat_path = Path("work/reports/musx_audio_catalog.json")
     if not cat_path.exists():
         print("[SKIP AUDIO] Rode tools/05_inspect_musx_audio.py primeiro.")
@@ -460,6 +590,11 @@ def build_audio_assets(iso_path: Path, out_dir: Path, vgmstream_exe: Path) -> in
     with xiso_mod.XISOReader(iso_path) as r:
         fe = next(e for e in r.list_files() if e.relative_path.lower() == "data/file_com.000")
         for wav_name, hc, max_sec in MUSIC_HCS:
+            dst = audio_dir / wav_name
+            if dst.exists() and dst.stat().st_size > 100000:
+                built += 1
+                print(f"  [KEEP AUDIO] {wav_name} ({dst.stat().st_size / 1048576:.2f} MB)", flush=True)
+                continue
             ent = by_hc.get(hc)
             if not ent:
                 continue
@@ -469,12 +604,9 @@ def build_audio_assets(iso_path: Path, out_dir: Path, vgmstream_exe: Path) -> in
             mp.write_bytes(raw)
             res = subprocess.run(
                 [str(vgmstream_exe), "-i", "-l", "1", "-o", str(full_wav), str(mp)],
-                capture_output=True,
-                text=True,
-                timeout=45,
+                capture_output=True, text=True, timeout=45,
             )
             if res.returncode == 0 and full_wav.exists():
-                dst = audio_dir / wav_name
                 trim_wav_to_stereo_22k(full_wav, dst, max_sec)
                 full_wav.unlink(missing_ok=True)
                 mp.unlink(missing_ok=True)
@@ -483,18 +615,7 @@ def build_audio_assets(iso_path: Path, out_dir: Path, vgmstream_exe: Path) -> in
     return built
 
 
-def build_title_and_rhythm(iso_path: Path, out_dir: Path) -> None:
-    # 1. Arte HD oficial do Blu (0x40100076 blk20, 1024x1024 ARGB8888)
-    print("[BUILD] Arte HD da Tela de Título (0x40100076 blk20)...", flush=True)
-    edb, _ = load_x360_edb_from_iso(iso_path, 0x40100076)
-    blocks = parse_geom_block_table(edb)
-    tblk = decompress_geom_block(edb, blocks[20])
-    tex = decode_extexture_x360(tblk)
-    if tex is not None:
-        write_rtex(out_dir / "title_blu.rtex", tex["width"], tex["height"], tex["rgba"])
-        print(f"  [OK] title_blu.rtex ({tex['width']}x{tex['height']} {tex['fmt_name']})", flush=True)
-
-    # 2. Beatmaps TSV reais (0xFE000000..04)
+def build_rhythm_files(iso_path: Path, out_dir: Path) -> None:
     rhythm_dir = out_dir / "rhythm"
     rhythm_dir.mkdir(parents=True, exist_ok=True)
     for fname, hc in RHYTHM_HCS:
@@ -504,7 +625,7 @@ def build_title_and_rhythm(iso_path: Path, out_dir: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Construtor completo de assets Rio Definitive Edition (PC & Switch).")
+    parser = argparse.ArgumentParser(description="Construtor completo de assets V3 Rio Definitive Edition (PC & Switch).")
     parser.add_argument("--iso", required=True, type=Path, help="ISO Xbox 360 legal de Rio (2011).")
     parser.add_argument("--output", required=True, type=Path, help="Pasta de saída (ex.: dist/switch/rio_definitive/assets).")
     parser.add_argument("--skip-arenas", action="store_true")
@@ -516,7 +637,7 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
 
     if not args.only_arenas:
-        print("=== [1/4] Personagens Jogáveis (RMDL v2 com Skinning GPU + RTEX 1024x1024) ===", flush=True)
+        print("=== [1/6] Personagens Jogáveis HD (RMDL v2 Skinned + RTEX 1024x1024 Corrigido) ===", flush=True)
         for cid, label, hc, mesh_blks, tex_blk in CAST_SPECS:
             edb, _ = load_x360_edb_from_iso(args.iso, hc)
             blocks = parse_geom_block_table(edb)
@@ -527,26 +648,33 @@ def main() -> int:
             tex = decode_extexture_x360(decompress_geom_block(edb, blocks[tex_blk]))
             assert tex is not None
             write_rtex(args.output / f"{cid}_diffuse.rtex", tex["width"], tex["height"], tex["rgba"])
-            print(f"  [OK] {label:14s}: {vc:,} verts, {tc:,} tris (RMDL v2 skinned) | {tex['width']}x{tex['height']} {tex['fmt_name']}", flush=True)
+            print(f"  [OK] {label:14s}: {vc:,} verts, {tc:,} tris | {tex['width']}x{tex['height']} {tex['fmt_name']}", flush=True)
 
-        print("\n=== [2/4] Arte de Título HD & Beatmaps Rítmicos Reais ===", flush=True)
-        build_title_and_rhythm(args.iso, args.output)
+        print("\n=== [2/6] 6 Modelos 3D Reais de Frutas Tropicais (Zero Esferas!) ===", flush=True)
+        build_fruit_props(args.iso, args.output)
+
+        print("\n=== [3/6] Fonte Cartoon Oficial de Rio (0x401001F6 -> RFNT + RTEX) ===", flush=True)
+        build_rio_font(args.iso, args.output)
+
+        print("\n=== [4/6] Pacote Oficial de UI, Logo, Menus, Retratos e HUD (Xbox 360) ===", flush=True)
+        build_ui_pack(args.iso, args.output)
+        build_rhythm_files(args.iso, args.output)
 
     if not args.skip_arenas:
-        print("\n=== [3/4] Arenas 3D Reais Multi-Texturizadas (RSCE v1) ===", flush=True)
+        print("\n=== [5/6] Arenas 3D Reais Multi-Texturizadas HD (RSCE v1 com ptr_flags>>8) ===", flush=True)
         for aid, aname, ahc, mdim in ARENA_SPECS:
             info = build_arena_rsce(args.iso, ahc, args.output / f"{aid}.rsce", max_tex_dim=mdim)
             print(
-                f"  [OK] {aid}.rsce ({aname}): {info['triangles']:,} tris, {info['textures']} texturas HD, "
-                f"{info['batches']} batches ({info['size_mb']:.2f} MB)",
+                f"  [OK] {aid}.rsce ({aname}): {info['meshes_used']} malhas, {info['triangles']:,} tris, "
+                f"{info['textures']} texturas HD, {info['batches']} batches ({info['size_mb']:.2f} MB)",
                 flush=True,
             )
 
     if not args.skip_audio and not args.only_arenas:
-        print("\n=== [4/4] Trilhas Sonoras Reais (MUSX v10 -> WAV) ===", flush=True)
+        print("\n=== [6/6] Trilhas Sonoras Reais (MUSX v10 -> WAV) ===", flush=True)
         build_audio_assets(args.iso, args.output, args.vgmstream)
 
-    print(f"\n[DONE] Pacote completo de assets gerado em {args.output}")
+    print(f"\n[DONE] Pacote V3 completo de assets autênticos gerado em {args.output}")
     return 0
 
 

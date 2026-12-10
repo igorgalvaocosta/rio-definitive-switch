@@ -88,6 +88,7 @@ uniform sampler2D uDiffuse;
 uniform vec3 uCamPos;
 uniform int uUseTex;
 uniform vec3 uTint;
+uniform float uAlpha;
 uniform int uUnlit;
 
 out vec4 FragColor;
@@ -96,43 +97,47 @@ void main() {
     vec3 albedo = uTint;
     if (uUseTex != 0) {
         vec4 texSample = texture(uDiffuse, vUV);
-        if (texSample.a < 0.22) {
+        if (texSample.a < 0.25) {
             discard;
         }
         albedo *= texSample.rgb;
     }
 
     if (uUnlit != 0) {
-        FragColor = vec4(clamp(albedo, 0.0, 1.0), 1.0);
+        FragColor = vec4(clamp(albedo, 0.0, 1.0), uAlpha);
         return;
     }
 
     vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) {
+        N = -N;
+    }
     vec3 V = normalize(uCamPos - vWorldPos);
 
-    vec3 L1 = normalize(vec3(0.55, 0.88, 0.60));
-    vec3 L2 = normalize(vec3(-0.65, 0.35, -0.55));
+    // Iluminacao tropical quente fiel ao estilo Blue Sky / Xbox 360 de Rio
+    vec3 L1 = normalize(vec3(0.45, 0.92, 0.55));
+    vec3 L2 = normalize(vec3(-0.60, 0.45, -0.50));
 
     float ndl1 = max(dot(N, L1), 0.0);
     float ndl2 = max(dot(N, L2), 0.0);
     float hemi = 0.5 + 0.5 * N.y;
 
-    vec3 ambient = mix(vec3(0.28, 0.30, 0.36), vec3(0.50, 0.60, 0.72), hemi);
-    vec3 sunLight = vec3(1.05, 0.98, 0.88) * ndl1;
-    vec3 fillLight = vec3(0.26, 0.40, 0.56) * ndl2;
+    vec3 ambient = mix(vec3(0.48, 0.44, 0.40), vec3(0.76, 0.74, 0.68), hemi);
+    vec3 sunLight = vec3(0.86, 0.80, 0.68) * ndl1;
+    vec3 fillLight = vec3(0.24, 0.30, 0.36) * ndl2;
 
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    vec3 rimLight = vec3(0.35, 0.65, 0.95) * rim * 0.28;
+    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.5);
+    vec3 rimLight = vec3(0.32, 0.42, 0.52) * rim * 0.14;
 
-    vec3 color = albedo * (ambient + sunLight * 0.80 + fillLight * 0.40) + rimLight;
+    vec3 color = albedo * (ambient + sunLight * 0.68 + fillLight * 0.32) + rimLight;
 
-    // Neblina atmosferica tropical distante para suavizar horizontes das arenas
+    // Neblina atmosferica distante super sutil para preservar cores quentes de interiores
     float dist = length(uCamPos - vWorldPos);
-    float fog = clamp((dist - 28.0) / 85.0, 0.0, 0.65);
-    vec3 skyCol = vec3(0.18, 0.52, 0.80);
+    float fog = clamp((dist - 42.0) / 140.0, 0.0, 0.28);
+    vec3 skyCol = vec3(0.34, 0.56, 0.72);
     color = mix(color, skyCol, fog);
 
-    FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+    FragColor = vec4(clamp(color, 0.0, 1.0), uAlpha);
 }
 )GLSL";
 
@@ -155,13 +160,13 @@ const char* kBgFragSrc = R"GLSL(
 in vec2 vScreenUV;
 out vec4 FragColor;
 void main() {
-    vec3 bottomCol = vec3(0.06, 0.16, 0.28);
-    vec3 midCol    = vec3(0.12, 0.38, 0.62);
-    vec3 topCol    = vec3(0.22, 0.62, 0.90);
+    vec3 bottomCol = vec3(0.16, 0.20, 0.24);
+    vec3 midCol    = vec3(0.24, 0.52, 0.76);
+    vec3 topCol    = vec3(0.36, 0.72, 0.96);
     float t = clamp(vScreenUV.y, 0.0, 1.0);
-    vec3 col = t < 0.45
-        ? mix(bottomCol, midCol, t / 0.45)
-        : mix(midCol, topCol, (t - 0.45) / 0.55);
+    vec3 col = t < 0.42
+        ? mix(bottomCol, midCol, t / 0.42)
+        : mix(midCol, topCol, (t - 0.42) / 0.58);
     FragColor = vec4(col, 1.0);
 }
 )GLSL";
@@ -236,7 +241,7 @@ GpuMesh upload_static_prim(const std::vector<SceneVertex>& verts, const std::vec
     return m;
 }
 
-GpuMesh make_disc_mesh(float inner_r, float outer_r, int segs = 36) {
+GpuMesh make_disc_mesh(float inner_r, float outer_r, int segs = 40) {
     std::vector<SceneVertex> v;
     std::vector<uint16_t> idx;
     if (inner_r <= 0.001f) {
@@ -266,32 +271,6 @@ GpuMesh make_disc_mesh(float inner_r, float outer_r, int segs = 36) {
     return upload_static_prim(v, idx);
 }
 
-GpuMesh make_sphere_mesh(int stacks = 10, int slices = 16) {
-    std::vector<SceneVertex> v;
-    std::vector<uint16_t> idx;
-    for (int st = 0; st <= stacks; ++st) {
-        float phi = 3.14159265f * static_cast<float>(st) / stacks;
-        float sp = std::sin(phi), cp = std::cos(phi);
-        for (int sl = 0; sl <= slices; ++sl) {
-            float th = 2.0f * 3.14159265f * static_cast<float>(sl) / slices;
-            float x = sp * std::cos(th);
-            float y = cp;
-            float z = sp * std::sin(th);
-            v.push_back({x, y, z, x, y, z, static_cast<float>(sl) / slices, static_cast<float>(st) / stacks});
-        }
-    }
-    int stride = slices + 1;
-    for (int st = 0; st < stacks; ++st) {
-        for (int sl = 0; sl < slices; ++sl) {
-            uint16_t a = static_cast<uint16_t>(st * stride + sl);
-            uint16_t b = static_cast<uint16_t>((st + 1) * stride + sl);
-            idx.push_back(a); idx.push_back(b); idx.push_back(a + 1);
-            idx.push_back(b); idx.push_back(b + 1); idx.push_back(a + 1);
-        }
-    }
-    return upload_static_prim(v, idx);
-}
-
 Mat4 rotate_around_pivot(const Vec3& pivot, const Mat4& rot) {
     return Mat4::multiply(
         Mat4::translate(pivot.x, pivot.y, pivot.z),
@@ -315,10 +294,12 @@ bool GlRenderer::init() {
     su_cam_pos_ = glGetUniformLocation(program_skin_, "uCamPos");
     su_use_tex_ = glGetUniformLocation(program_skin_, "uUseTex");
     su_tint_ = glGetUniformLocation(program_skin_, "uTint");
+    su_alpha_ = glGetUniformLocation(program_skin_, "uAlpha");
     su_bones_ = glGetUniformLocation(program_skin_, "uBones[0]");
     glUseProgram(program_skin_);
     glUniform1i(glGetUniformLocation(program_skin_, "uDiffuse"), 0);
     glUniform1i(glGetUniformLocation(program_skin_, "uUnlit"), 0);
+    glUniform1f(su_alpha_, 1.0f);
 
     cu_model_ = glGetUniformLocation(program_scene_, "uModel");
     cu_view_ = glGetUniformLocation(program_scene_, "uView");
@@ -326,13 +307,14 @@ bool GlRenderer::init() {
     cu_cam_pos_ = glGetUniformLocation(program_scene_, "uCamPos");
     cu_use_tex_ = glGetUniformLocation(program_scene_, "uUseTex");
     cu_tint_ = glGetUniformLocation(program_scene_, "uTint");
+    cu_alpha_ = glGetUniformLocation(program_scene_, "uAlpha");
     cu_unlit_ = glGetUniformLocation(program_scene_, "uUnlit");
     glUseProgram(program_scene_);
     glUniform1i(glGetUniformLocation(program_scene_, "uDiffuse"), 0);
+    glUniform1f(cu_alpha_, 1.0f);
 
     pedestal_ = make_disc_mesh(0.0f, 1.0f, 36);
-    sphere_ = make_sphere_mesh(10, 16);
-    ring_ = make_disc_mesh(0.76f, 1.0f, 36);
+    ring_ = make_disc_mesh(0.84f, 1.0f, 40);
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -342,7 +324,6 @@ bool GlRenderer::init() {
 
 void GlRenderer::shutdown() {
     destroy_mesh(pedestal_);
-    destroy_mesh(sphere_);
     destroy_mesh(ring_);
     if (bg_vao_) { glDeleteVertexArrays(1, &bg_vao_); bg_vao_ = 0; }
     if (program_skin_) { glDeleteProgram(program_skin_); program_skin_ = 0; }
@@ -384,6 +365,18 @@ GpuMesh GlRenderer::upload_skinned_mesh(const ModelData& data) {
     return m;
 }
 
+GpuMesh GlRenderer::upload_prop_mesh(const ModelData& data) {
+    std::vector<SceneVertex> sv;
+    sv.reserve(data.vertices.size());
+    for (const auto& v : data.vertices) {
+        sv.push_back({v.px, v.py, v.pz, v.nx, v.ny, v.nz, v.u, v.v});
+    }
+    GpuMesh m = upload_static_prim(sv, data.indices);
+    std::memcpy(m.bbox_min, data.bbox_min, sizeof(m.bbox_min));
+    std::memcpy(m.bbox_max, data.bbox_max, sizeof(m.bbox_max));
+    return m;
+}
+
 void GlRenderer::destroy_mesh(GpuMesh& mesh) {
     if (mesh.ebo) glDeleteBuffers(1, &mesh.ebo);
     if (mesh.vbo) glDeleteBuffers(1, &mesh.vbo);
@@ -391,18 +384,20 @@ void GlRenderer::destroy_mesh(GpuMesh& mesh) {
     mesh = {};
 }
 
-GpuTexture GlRenderer::upload_texture(const TextureData& data) {
+GpuTexture GlRenderer::upload_texture(const TextureData& data, bool clamp_uv) {
     GpuTexture t{};
     t.width = data.width;
     t.height = data.height;
     glGenTextures(1, &t.id);
     glBindTexture(GL_TEXTURE_2D, t.id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, clamp_uv ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clamp_uv ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, clamp_uv ? GL_LINEAR : GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, data.width, data.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data.rgba.data());
-    glGenerateMipmap(GL_TEXTURE_2D);
+    if (!clamp_uv) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
     glBindTexture(GL_TEXTURE_2D, 0);
     return t;
 }
@@ -419,7 +414,7 @@ GpuScene GlRenderer::upload_scene(const SceneData& data) {
 
     sc.textures.reserve(data.textures.size());
     for (const auto& td : data.textures) {
-        sc.textures.push_back(upload_texture(td));
+        sc.textures.push_back(upload_texture(td, false));
     }
 
     sc.batches.reserve(data.batches.size());
@@ -470,7 +465,7 @@ void GlRenderer::destroy_scene(GpuScene& scene) {
 
 void GlRenderer::begin_frame(int width, int height) {
     glViewport(0, 0, width, height);
-    glClearColor(0.08f, 0.22f, 0.38f, 1.0f);
+    glClearColor(0.16f, 0.24f, 0.34f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glDepthMask(GL_FALSE);
@@ -494,7 +489,6 @@ void GlRenderer::build_bird_bones(
     float h = std::max(0.25f, mesh.bbox_max[1] - mesh.bbox_min[1]);
     float half_w = std::max(0.15f, 0.5f * (mesh.bbox_max[0] - mesh.bbox_min[0]));
 
-    // Frequencia de batida de asa: suave no chao, rapida no ar/dash/danca!
     float wing_freq = 4.2f + anim.move_speed * 6.5f + anim.airborne * 11.0f + anim.flap_boost * 8.0f + anim.dance_energy * 5.0f;
     float wing_amp = 0.14f + anim.move_speed * 0.22f + anim.airborne * 0.55f + anim.flap_boost * 0.35f + anim.dance_energy * 0.28f;
     float flap = std::sin(anim.time * wing_freq) * wing_amp;
@@ -509,7 +503,6 @@ void GlRenderer::build_bird_bones(
     float neck_y = min_y + h * 0.72f;
     float shoulder_x = std::min(0.11f, half_w * 0.25f);
 
-    // Leve balanco global de corrida/danca
     float bob_y = std::fabs(run_cycle) * 0.035f + std::sin(anim.time * 7.5f) * anim.dance_energy * 0.03f;
     Mat4 root_tf = Mat4::multiply(
         Mat4::translate(0.0f, bob_y, 0.0f),
@@ -526,24 +519,20 @@ void GlRenderer::build_bird_bones(
         Mat4 local = Mat4::identity();
 
         if (i == kMaxBones - 1 || (rel_y > 0.74f && std::fabs(rel_x) < shoulder_x * 1.4f)) {
-            // Cabeca / bico / pescoco
             Vec3 neck_piv{cx, neck_y, 0.02f};
             Mat4 r = Mat4::multiply(Mat4::rotate_y(head_yaw), Mat4::rotate_x(head_nod));
             local = rotate_around_pivot(neck_piv, r);
         } else if (std::fabs(rel_x) > shoulder_x && rel_y > 0.36f && half_w > 0.28f) {
-            // Asas esquerda (+) e direita (-) — flexao proporcional a distancia do ombro!
             float sign = rel_x > 0.0f ? 1.0f : -1.0f;
             float dist_ratio = std::clamp((std::fabs(rel_x) - shoulder_x) / std::max(0.12f, half_w - shoulder_x), 0.15f, 1.0f);
             Vec3 sh_piv{cx + sign * shoulder_x, shoulder_y, 0.0f};
             float ang_z = sign * (flap * (0.65f + 0.55f * dist_ratio) - 0.10f * (1.0f - anim.airborne));
             local = rotate_around_pivot(sh_piv, Mat4::rotate_z(ang_z));
         } else if (rel_y < 0.34f && bz > -0.10f) {
-            // Pernas esquerda e direita alternando passo na corrida
             float leg_sign = rel_x >= 0.0f ? 1.0f : -1.0f;
             Vec3 hip_piv{cx + leg_sign * 0.05f, hip_y, 0.0f};
             local = rotate_around_pivot(hip_piv, Mat4::rotate_x(run_cycle * leg_sign * 0.55f));
         } else if (bz < -0.12f && rel_y < 0.45f) {
-            // Cauda balancando
             Vec3 tail_piv{cx, hip_y, -0.06f};
             local = rotate_around_pivot(tail_piv, Mat4::rotate_x(tail_wag));
         }
@@ -572,7 +561,41 @@ void GlRenderer::draw_skinned_mesh(
     glUniform3f(su_cam_pos_, cam_pos.x, cam_pos.y, cam_pos.z);
     glUniform1i(su_use_tex_, tex.id ? 1 : 0);
     glUniform3f(su_tint_, tint.x, tint.y, tint.z);
+    glUniform1f(su_alpha_, 1.0f);
     glUniformMatrix4fv(su_bones_, kMaxBones, GL_FALSE, bones[0].m);
+
+    if (tex.id) {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, tex.id);
+    }
+
+    glBindVertexArray(mesh.vao);
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.index_count), GL_UNSIGNED_SHORT, nullptr);
+    glBindVertexArray(0);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+}
+
+void GlRenderer::draw_static_mesh(
+    const GpuMesh& mesh,
+    const GpuTexture& tex,
+    const Mat4& model,
+    const Mat4& view,
+    const Mat4& proj,
+    const Vec3& cam_pos,
+    bool wireframe,
+    Vec3 tint
+) {
+    if (!mesh.vao) return;
+    glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
+    glUseProgram(program_scene_);
+    glUniformMatrix4fv(cu_model_, 1, GL_FALSE, model.m);
+    glUniformMatrix4fv(cu_view_, 1, GL_FALSE, view.m);
+    glUniformMatrix4fv(cu_proj_, 1, GL_FALSE, proj.m);
+    glUniform3f(cu_cam_pos_, cam_pos.x, cam_pos.y, cam_pos.z);
+    glUniform1i(cu_use_tex_, tex.id ? 1 : 0);
+    glUniform1i(cu_unlit_, 0);
+    glUniform3f(cu_tint_, tint.x, tint.y, tint.z);
+    glUniform1f(cu_alpha_, 1.0f);
 
     if (tex.id) {
         glActiveTexture(GL_TEXTURE0);
@@ -601,6 +624,7 @@ void GlRenderer::draw_scene(
     glUniformMatrix4fv(cu_proj_, 1, GL_FALSE, proj.m);
     glUniform3f(cu_cam_pos_, cam_pos.x, cam_pos.y, cam_pos.z);
     glUniform1i(cu_unlit_, 0);
+    glUniform1f(cu_alpha_, 1.0f);
     glUniform3f(cu_tint_, 1.0f, 1.0f, 1.0f);
 
     for (const auto& b : scene.batches) {
@@ -611,7 +635,7 @@ void GlRenderer::draw_scene(
             glBindTexture(GL_TEXTURE_2D, scene.textures[b.tex_index].id);
             glUniform3f(cu_tint_, 1.0f, 1.0f, 1.0f);
         } else {
-            glUniform3f(cu_tint_, 0.78f, 0.74f, 0.66f);
+            glUniform3f(cu_tint_, 0.68f, 0.64f, 0.58f);
         }
         glBindVertexArray(b.vao);
         glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(b.index_count), GL_UNSIGNED_INT, nullptr);
@@ -630,29 +654,40 @@ void GlRenderer::draw_pedestal(const Mat4& view, const Mat4& proj, float y_floor
     glUniform3f(cu_cam_pos_, 0.0f, 3.0f, 4.0f);
     glUniform1i(cu_use_tex_, 0);
     glUniform1i(cu_unlit_, 0);
-    glUniform3f(cu_tint_, 0.86f, 0.77f, 0.56f);
+    glUniform1f(cu_alpha_, 1.0f);
+    glUniform3f(cu_tint_, 0.42f, 0.62f, 0.78f);
     glBindVertexArray(pedestal_.vao);
     glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pedestal_.index_count), GL_UNSIGNED_SHORT, nullptr);
     glBindVertexArray(0);
 }
 
-void GlRenderer::draw_prop_sphere(const Mat4& model, const Mat4& view, const Mat4& proj, const Vec3& cam_pos, Vec3 color) {
-    if (!sphere_.vao) return;
+void GlRenderer::draw_shadow_blob(const Mat4& view, const Mat4& proj, Vec3 pos, float radius, float alpha) {
+    if (!pedestal_.vao) return;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    Mat4 model = Mat4::multiply(Mat4::translate(pos.x, pos.y, pos.z), Mat4::scale(radius));
     glUseProgram(program_scene_);
     glUniformMatrix4fv(cu_model_, 1, GL_FALSE, model.m);
     glUniformMatrix4fv(cu_view_, 1, GL_FALSE, view.m);
     glUniformMatrix4fv(cu_proj_, 1, GL_FALSE, proj.m);
-    glUniform3f(cu_cam_pos_, cam_pos.x, cam_pos.y, cam_pos.z);
+    glUniform3f(cu_cam_pos_, pos.x, pos.y + 4.0f, pos.z + 4.0f);
     glUniform1i(cu_use_tex_, 0);
-    glUniform1i(cu_unlit_, 0);
-    glUniform3f(cu_tint_, color.x, color.y, color.z);
-    glBindVertexArray(sphere_.vao);
-    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(sphere_.index_count), GL_UNSIGNED_SHORT, nullptr);
+    glUniform1i(cu_unlit_, 1);
+    glUniform3f(cu_tint_, 0.04f, 0.04f, 0.05f);
+    glUniform1f(cu_alpha_, alpha);
+    glBindVertexArray(pedestal_.vao);
+    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(pedestal_.index_count), GL_UNSIGNED_SHORT, nullptr);
     glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void GlRenderer::draw_ring(const Mat4& view, const Mat4& proj, Vec3 pos, float radius, Vec3 color) {
     if (!ring_.vao) return;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
     Mat4 model = Mat4::multiply(Mat4::translate(pos.x, pos.y, pos.z), Mat4::scale(radius));
     glUseProgram(program_scene_);
     glUniformMatrix4fv(cu_model_, 1, GL_FALSE, model.m);
@@ -662,9 +697,12 @@ void GlRenderer::draw_ring(const Mat4& view, const Mat4& proj, Vec3 pos, float r
     glUniform1i(cu_use_tex_, 0);
     glUniform1i(cu_unlit_, 1);
     glUniform3f(cu_tint_, color.x, color.y, color.z);
+    glUniform1f(cu_alpha_, 0.90f);
     glBindVertexArray(ring_.vao);
     glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(ring_.index_count), GL_UNSIGNED_SHORT, nullptr);
     glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 }  // namespace rio

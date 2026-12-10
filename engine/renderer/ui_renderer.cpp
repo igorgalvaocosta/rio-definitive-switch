@@ -1,5 +1,6 @@
 #include "ui_renderer.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 
@@ -33,96 +34,39 @@ const char* kUiFragSrc = R"GLSL(
 #version 330 core
 in vec2 vUV;
 uniform vec4 uColor;
-uniform int uUseTex;
+uniform vec4 uOutline;
+uniform int uMode;   // 0 = solid rect, 1 = RGBA texture, 2 = Rio 2-channel cartoon font (G=fill, R=outline, A=alpha)
 uniform sampler2D uTex;
 out vec4 FragColor;
 
 void main() {
-    vec4 c = uColor;
-    if (uUseTex != 0) {
-        c *= texture(uTex, vUV);
+    if (uMode == 0) {
+        if (uColor.a < 0.01) discard;
+        FragColor = uColor;
+        return;
     }
+    vec4 s = texture(uTex, vUV);
+    if (uMode == 2) {
+        // Fonte oficial Rio (0x401001F6): G = preenchimento interno, R = contorno cartoon espesso, A = alfa suave!
+        float alpha = s.a * uColor.a;
+        if (alpha < 0.04) discard;
+        float fill_t = smoothstep(0.18, 0.72, s.g);
+        vec3 rgb = mix(uOutline.rgb, uColor.rgb, fill_t);
+        FragColor = vec4(rgb, alpha);
+        return;
+    }
+    vec4 c = uColor * s;
     if (c.a < 0.01) discard;
     FragColor = c;
 }
 )GLSL";
 
-// Fonte bitmap 5x7 compacta (ASCII 32..95 — cada linha usa 5 bits: bit 4 = esquerda, bit 0 = direita)
-const uint8_t* glyph_5x7(char raw_ch) {
+char normalize_rio_char(char raw_ch) {
     unsigned char ch = static_cast<unsigned char>(std::toupper(static_cast<unsigned char>(raw_ch)));
-    static const uint8_t kBlank[7] = {0, 0, 0, 0, 0, 0, 0};
-    static const uint8_t kTable[][7] = {
-        // 0..9
-        {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, // 0
-        {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, // 1
-        {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, // 2
-        {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E}, // 3
-        {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, // 4
-        {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, // 5
-        {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, // 6
-        {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, // 7
-        {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, // 8
-        {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, // 9
-        // A..Z
-        {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // A
-        {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // B
-        {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // C
-        {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, // D
-        {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // E
-        {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // F
-        {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, // G
-        {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, // H
-        {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, // I
-        {0x07,0x02,0x02,0x02,0x02,0x12,0x0C}, // J
-        {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, // K
-        {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, // L
-        {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, // M
-        {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, // N
-        {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, // O
-        {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, // P
-        {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, // Q
-        {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, // R
-        {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, // S
-        {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, // T
-        {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, // U
-        {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, // V
-        {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, // W
-        {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, // X
-        {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, // Y
-        {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, // Z
-    };
-    static const uint8_t kColon[7]  = {0x00,0x04,0x04,0x00,0x04,0x04,0x00};
-    static const uint8_t kDash[7]   = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00};
-    static const uint8_t kPlus[7]   = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00};
-    static const uint8_t kSlash[7]  = {0x01,0x01,0x02,0x04,0x08,0x10,0x10};
-    static const uint8_t kDot[7]    = {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C};
-    static const uint8_t kBang[7]   = {0x04,0x04,0x04,0x04,0x04,0x00,0x04};
-    static const uint8_t kLParen[7] = {0x02,0x04,0x08,0x08,0x08,0x04,0x02};
-    static const uint8_t kRParen[7] = {0x08,0x04,0x02,0x02,0x02,0x04,0x08};
-    static const uint8_t kPipe[7]   = {0x04,0x04,0x04,0x04,0x04,0x04,0x04};
-    static const uint8_t kGt[7]     = {0x10,0x08,0x04,0x02,0x04,0x08,0x10};
-    static const uint8_t kLt[7]     = {0x02,0x04,0x08,0x10,0x08,0x04,0x02};
-    static const uint8_t kPct[7]    = {0x19,0x19,0x02,0x04,0x08,0x13,0x13};
-    static const uint8_t kAmp[7]    = {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D};
-
-    if (ch >= '0' && ch <= '9') return kTable[ch - '0'];
-    if (ch >= 'A' && ch <= 'Z') return kTable[10 + (ch - 'A')];
-    switch (ch) {
-        case ':': return kColon;
-        case '-': return kDash;
-        case '+': return kPlus;
-        case '/': return kSlash;
-        case '.': return kDot;
-        case '!': return kBang;
-        case '(': return kLParen;
-        case ')': return kRParen;
-        case '|': return kPipe;
-        case '>': return kGt;
-        case '<': return kLt;
-        case '%': return kPct;
-        case '&': return kAmp;
-        default:  return kBlank;
-    }
+    if (ch == '/' || ch == '|') return '-';
+    if (ch == ',' || ch == ';') return '.';
+    if (ch == '(' || ch == ')' || ch == '<' || ch == '>') return ' ';
+    return static_cast<char>(ch);
 }
 
 uint32_t compile_ui_shader(GLenum type, const char* src) {
@@ -156,7 +100,8 @@ bool UiRenderer::init() {
 
     u_screen_ = glGetUniformLocation(prog_, "uScreen");
     u_color_ = glGetUniformLocation(prog_, "uColor");
-    u_use_tex_ = glGetUniformLocation(prog_, "uUseTex");
+    u_outline_ = glGetUniformLocation(prog_, "uOutline");
+    u_mode_ = glGetUniformLocation(prog_, "uMode");
     glUseProgram(prog_);
     glUniform1i(glGetUniformLocation(prog_, "uTex"), 0);
 
@@ -173,10 +118,25 @@ bool UiRenderer::init() {
     return true;
 }
 
+bool UiRenderer::set_rio_font(const RioFontData& font_data, uint32_t font_tex_id) {
+    if (!font_tex_id || font_data.glyphs.empty()) return false;
+    font_tex_ = font_tex_id;
+    for (auto& g : glyphs_) g.valid = false;
+    for (const auto& rec : font_data.glyphs) {
+        if (rec.code < 128) {
+            glyphs_[rec.code] = {true, rec.u0, rec.v0, rec.u1, rec.v1, rec.aspect};
+        }
+    }
+    font_loaded_ = true;
+    return true;
+}
+
 void UiRenderer::shutdown() {
     if (vbo_) { glDeleteBuffers(1, &vbo_); vbo_ = 0; }
     if (vao_) { glDeleteVertexArrays(1, &vao_); vao_ = 0; }
     if (prog_) { glDeleteProgram(prog_); prog_ = 0; }
+    font_loaded_ = false;
+    font_tex_ = 0;
 }
 
 void UiRenderer::begin(int screen_w, int screen_h) {
@@ -197,7 +157,11 @@ void UiRenderer::end() {
     glEnable(GL_DEPTH_TEST);
 }
 
-void UiRenderer::flush_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color4 col, uint32_t tex_id) {
+void UiRenderer::flush_quad(
+    float x, float y, float w, float h,
+    float u0, float v0, float u1, float v1,
+    Color4 col, Color4 outline, uint32_t tex_id, int mode
+) {
     const float verts[24] = {
         x,     y,     u0, v0,
         x + w, y,     u1, v0,
@@ -207,8 +171,9 @@ void UiRenderer::flush_quad(float x, float y, float w, float h, float u0, float 
         x,     y + h, u0, v1,
     };
     glUniform4f(u_color_, col.r, col.g, col.b, col.a);
-    glUniform1i(u_use_tex_, tex_id != 0 ? 1 : 0);
-    if (tex_id != 0) {
+    glUniform4f(u_outline_, outline.r, outline.g, outline.b, outline.a);
+    glUniform1i(u_mode_, mode);
+    if (tex_id != 0 && mode != 0) {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, tex_id);
     }
@@ -218,7 +183,7 @@ void UiRenderer::flush_quad(float x, float y, float w, float h, float u0, float 
 }
 
 void UiRenderer::draw_rect(float x, float y, float w, float h, Color4 col) {
-    flush_quad(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, col, 0);
+    flush_quad(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, col, {0, 0, 0, 0}, 0, 0);
 }
 
 void UiRenderer::draw_panel(float x, float y, float w, float h, Color4 fill, Color4 border, float border_px) {
@@ -228,39 +193,106 @@ void UiRenderer::draw_panel(float x, float y, float w, float h, Color4 fill, Col
 
 void UiRenderer::draw_texture(uint32_t tex_id, float x, float y, float w, float h, Color4 tint) {
     if (!tex_id) return;
-    flush_quad(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, tint, tex_id);
+    flush_quad(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, tint, {0, 0, 0, 0}, tex_id, 1);
 }
 
-float UiRenderer::measure_text(float scale, const std::string& text) const {
+void UiRenderer::draw_texture_uv(
+    uint32_t tex_id,
+    float x, float y, float w, float h,
+    float u0, float v0, float u1, float v1,
+    Color4 tint
+) {
+    if (!tex_id) return;
+    flush_quad(x, y, w, h, u0, v0, u1, v1, tint, {0, 0, 0, 0}, tex_id, 1);
+}
+
+float UiRenderer::measure_text_px(float height_px, const std::string& text, float letter_spacing) const {
     if (text.empty()) return 0.0f;
-    return static_cast<float>(text.size()) * 6.0f * scale - scale;
+    float total = 0.0f;
+    float sp_w = height_px * 0.36f;
+    float gap = height_px * letter_spacing;
+    for (size_t i = 0; i < text.size(); ++i) {
+        char c = normalize_rio_char(text[i]);
+        unsigned char uc = static_cast<unsigned char>(c);
+        if (c == ' ') {
+            total += sp_w;
+        } else if (font_loaded_ && uc < 128 && glyphs_[uc].valid) {
+            total += height_px * glyphs_[uc].aspect;
+        } else {
+            total += height_px * 0.55f;
+        }
+        if (i + 1 < text.size()) total += gap;
+    }
+    return total;
 }
 
-void UiRenderer::draw_text(float x, float y, float scale, Color4 col, const std::string& text) {
-    // Sombra suave para contraste maximo sobre cenarios 3D coloridos
-    Color4 shadow{0.02f, 0.04f, 0.08f, col.a * 0.78f};
+void UiRenderer::draw_text_px(
+    float x, float y, float height_px,
+    Color4 fill, Color4 outline,
+    const std::string& text,
+    float letter_spacing
+) {
+    if (!font_loaded_ || !font_tex_ || text.empty()) return;
+
+    float sp_w = height_px * 0.36f;
+    float gap = height_px * letter_spacing;
+    float sh_dx = std::max(1.5f, height_px * 0.07f);
+    float sh_dy = std::max(2.0f, height_px * 0.09f);
+    Color4 shadow_col{0.02f, 0.05f, 0.12f, fill.a * 0.55f};
+
+    // Pass 1: sombra projetada sutil (estilo oficial Xbox 360)
     float cx = x;
-    for (char ch : text) {
-        const uint8_t* rows = glyph_5x7(ch);
-        for (int r = 0; r < 7; ++r) {
-            uint8_t bits = rows[r];
-            if (!bits) continue;
-            for (int c = 0; c < 5; ++c) {
-                if (bits & (1u << (4 - c))) {
-                    float px = cx + c * scale;
-                    float py = y + r * scale;
-                    draw_rect(px + scale * 0.45f, py + scale * 0.45f, scale, scale, shadow);
-                    draw_rect(px, py, scale, scale, col);
-                }
-            }
+    for (char raw : text) {
+        char c = normalize_rio_char(raw);
+        unsigned char uc = static_cast<unsigned char>(c);
+        if (c == ' ') { cx += sp_w + gap; continue; }
+        if (uc < 128 && glyphs_[uc].valid) {
+            const auto& g = glyphs_[uc];
+            float gw = height_px * g.aspect;
+            flush_quad(cx + sh_dx, y + sh_dy, gw, height_px, g.u0, g.v0, g.u1, g.v1, shadow_col, shadow_col, font_tex_, 2);
+            cx += gw + gap;
+        } else {
+            cx += sp_w + gap;
         }
-        cx += 6.0f * scale;
+    }
+
+    // Pass 2: texto cartoon oficial com preenchimento e contorno nitido
+    cx = x;
+    for (char raw : text) {
+        char c = normalize_rio_char(raw);
+        unsigned char uc = static_cast<unsigned char>(c);
+        if (c == ' ') { cx += sp_w + gap; continue; }
+        if (uc < 128 && glyphs_[uc].valid) {
+            const auto& g = glyphs_[uc];
+            float gw = height_px * g.aspect;
+            flush_quad(cx, y, gw, height_px, g.u0, g.v0, g.u1, g.v1, fill, outline, font_tex_, 2);
+            cx += gw + gap;
+        } else {
+            cx += sp_w + gap;
+        }
     }
 }
 
+void UiRenderer::draw_text_centered_px(
+    float cx, float y, float height_px,
+    Color4 fill, Color4 outline,
+    const std::string& text,
+    float letter_spacing
+) {
+    float w = measure_text_px(height_px, text, letter_spacing);
+    draw_text_px(cx - w * 0.5f, y, height_px, fill, outline, text, letter_spacing);
+}
+
+float UiRenderer::measure_text(float scale, const std::string& text) const {
+    return measure_text_px(scale * 11.5f, text);
+}
+
+void UiRenderer::draw_text(float x, float y, float scale, Color4 col, const std::string& text) {
+    draw_text_px(x, y, scale * 11.5f, col, {0.03f, 0.08f, 0.18f, 1.0f}, text);
+}
+
 void UiRenderer::draw_text_centered(float cx, float y, float scale, Color4 col, const std::string& text) {
-    float w = measure_text(scale, text);
-    draw_text(cx - w * 0.5f, y, scale, col, text);
+    draw_text_centered_px(cx, y, scale * 11.5f, col, {0.03f, 0.08f, 0.18f, 1.0f}, text);
 }
 
 }  // namespace rio

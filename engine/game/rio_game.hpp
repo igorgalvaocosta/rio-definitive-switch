@@ -57,6 +57,17 @@ struct CharacterAsset {
     std::string name;
     GpuMesh mesh{};
     GpuTexture texture{};
+    GpuTexture art_hd{};  // Arte 2D oficial HD transparente (0x40100078)
+    bool loaded = false;
+};
+
+struct FruitPropAsset {
+    std::string id;
+    std::string name;
+    GpuMesh mesh{};
+    GpuTexture texture{};
+    float render_scale = 2.4f;
+    float points = 10.0f;
     bool loaded = false;
 };
 
@@ -64,7 +75,7 @@ struct ArenaAsset {
     std::string id;
     std::string name;
     GpuScene scene{};
-    float play_radius = 6.2f;
+    float play_radius = 5.4f;
     float floor_y = 0.0f;
     float center_x = 0.0f;
     float center_z = 0.0f;
@@ -87,7 +98,6 @@ struct BirdActor {
     float score = 0.0f;
     int combo = 0;
     float combo_timer = 0.0f;
-    // IA
     float ai_think = 0.0f;
     Vec3 ai_target{0.0f, 0.0f, 0.0f};
 };
@@ -95,7 +105,8 @@ struct BirdActor {
 struct Collectible {
     Vec3 pos{0.0f, 0.0f, 0.0f};
     Vec3 vel{0.0f, 0.0f, 0.0f};
-    int kind = 0;  // 0=manga (+10), 1=melancia (+15), 2=ouro (+35), 3=pena turbo (+50)
+    int kind = 0;   // 0..5 = Apple, Banana, Orange, Tomato, WatermelonSlice, WholeWatermelon
+    float spin = 0.0f;
     float age = 0.0f;
     bool active = true;
 };
@@ -111,7 +122,6 @@ public:
     bool wants_quit() const { return wants_quit_; }
     std::string window_status_title(double fps) const;
 
-    // Utilitario para teste automatizado de multiplos estados
     void force_state_for_test(GameState st);
 
 private:
@@ -123,7 +133,7 @@ private:
     void update_results(const FrameInput& in, float dt);
     void update_gallery(const FrameInput& in, float dt);
 
-    void spawn_fruit(bool golden_chance = true);
+    void spawn_fruit();
     void step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt, float radius, float floor_y);
     void compute_bot_input(BirdActor& bot, int idx, PlayerInput& out, float dt, bool crown_mode);
 
@@ -136,32 +146,53 @@ private:
     void render_gallery_ui(int width, int height);
 
     void draw_actor_3d(const BirdActor& a, const Mat4& view, const Mat4& proj, const Vec3& cam_pos, bool has_crown, float dance_energy);
+    void draw_rio_button(float x, float y, float w, float h, bool selected, const std::string& label, float font_px = 26.0f);
+    void draw_portrait_oval(int char_idx, float x, float y, float size);
+    void draw_bg_floral(int width, int height);
+    void draw_bg_confetti(int width, int height);
 
     GlRenderer renderer_;
     UiRenderer ui_;
     AudioEngine audio_;
 
     std::vector<CharacterAsset> chars_;
+    std::vector<FruitPropAsset> fruit_props_;
     std::vector<ArenaAsset> arenas_;
-    GpuTexture title_art_{};
     std::vector<std::vector<RhythmNote>> rhythm_tracks_;
+
+    // Texturas oficiais da interface Xbox 360
+    GpuTexture tex_font_{};
+    GpuTexture tex_logo_rio_{};
+    GpuTexture tex_bg_yellow_{};
+    GpuTexture tex_bg_confetti_{};
+    GpuTexture tex_banner_beach_{};
+    GpuTexture tex_buttons_{};
+    GpuTexture tex_scroll_panel_{};
+    GpuTexture tex_monkey_panel_{};
+    GpuTexture tex_feathers_{};
+    GpuTexture tex_portraits_{};
+    GpuTexture tex_hud_bars_{};
+    GpuTexture tex_hud_badges_[4]{};  // 0=Blue, 1=Green, 2=Yellow, 3=Red
+    GpuTexture tex_hud_timer_{};
+    GpuTexture tex_hud_pill_{};
+    GpuTexture tex_thumbs_[3]{};      // 0=Luiz, 1=Beach, 2=Samba
 
     GameState state_ = GameState::Title;
     MinigameType active_minigame_ = MinigameType::Fruits;
     int selected_char_ = 0;
     int selected_arena_ = 0;
-    int human_players_ = 1;  // 1..4
+    int human_players_ = 1;
     int title_cursor_ = 0;
     int setup_row_ = 0;
     int results_cursor_ = 0;
 
     float global_time_ = 0.0f;
     float match_timer_ = 60.0f;
+    float match_elapsed_ = 0.0f;
     bool wireframe_ = false;
     bool gallery_anim_ = true;
     bool wants_quit_ = false;
 
-    // Gameplay arena
     BirdActor actors_[4]{};
     std::vector<Collectible> fruits_;
     float fruit_spawn_timer_ = 0.0f;
@@ -170,7 +201,6 @@ private:
     float crown_steal_cd_ = 0.0f;
     Vec3 cam_focus_{0.0f, 0.5f, 0.0f};
 
-    // Samba Rhythm
     std::vector<RhythmNote> samba_notes_;
     float samba_time_ = 0.0f;
     int samba_hits_ = 0;
@@ -179,12 +209,10 @@ private:
     float samba_feedback_timer_ = 0.0f;
     float lane_flash_[4] = {0, 0, 0, 0};
 
-    // Gallery camera
     float gal_yaw_ = 0.35f;
     float gal_pitch_ = 0.14f;
     float gal_dist_ = 1.55f;
 
-    // RNG deterministico leve
     uint32_t rng_state_ = 0x13579BDFu;
     float rand01();
 };

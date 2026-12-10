@@ -45,11 +45,11 @@ def write_png_rgba(path: str, width: int, height: int, rgba_bytes: bytes | bytea
 def xg_tiled_offset_2d(x: int, y: int, aligned_width: int, log_bpp: int) -> int:
     """
     Calcula o índice de texel/bloco no buffer Xenos 2D tiled (Xbox 360).
-    Fórmula clássica XGAddress2DTiledOffset (XDK / Xenia).
+    Fórmula exata XGAddress2DTiledOffset (XDK / Xenia), incluindo micro-tile (y & 1) << 4.
     """
     macro = ((x >> 5) + (y >> 5) * (aligned_width >> 5)) << (log_bpp + 7)
     micro = (((x & 7) + ((y & 6) << 2)) << log_bpp)
-    offset = macro + ((micro & ~0xF) << 1) + (micro & 0xF) + ((y & 8) << (3 + log_bpp))
+    offset = macro + ((micro & ~0xF) << 1) + (micro & 0xF) + ((y & 1) << 4) + ((y & 8) << (3 + log_bpp))
     tiled_byte = (
         ((offset & ~0x1FF) << 3)
         + ((offset & 0x1C0) << 2)
@@ -82,6 +82,7 @@ def untile_x360_2d(
         row_dst = y * width_units * bytes_per_unit
         y_macro_part = (y >> 5) * (aligned_w >> 5)
         y_micro_part = (y & 6) << 2
+        y_bit1 = (y & 1) << 4
         y_bit8 = (y & 8) << (3 + log_bpp)
         y_bit16 = (y & 16) << 7
         y_bank = (y & 8) >> 2
@@ -89,7 +90,7 @@ def untile_x360_2d(
         for x in range(width_units):
             macro = ((x >> 5) + y_macro_part) << (log_bpp + 7)
             micro = ((x & 7) + y_micro_part) << log_bpp
-            offset = macro + ((micro & ~0xF) << 1) + (micro & 0xF) + y_bit8
+            offset = macro + ((micro & ~0xF) << 1) + (micro & 0xF) + y_bit1 + y_bit8
             src_byte = (
                 ((offset & ~0x1FF) << 3)
                 + ((offset & 0x1C0) << 2)
@@ -335,8 +336,8 @@ def decode_extexture_x360(blk: bytes) -> dict | None:
     bw = max(1, w // 4)
     bh = max(1, h // 4)
 
-    if tfmt == 0x01 and ratio >= 3.5 and len(payload) >= w * h * 4:
-        lin = untile_x360_2d(payload, w, h, 4) if (tflg & 0x10) else payload[: w * h * 4]
+    if tfmt == 0x01 and (tflg & 0x10) and len(payload) >= w * h * 4:
+        lin = untile_x360_2d(payload, w, h, 4)
         rgba = argb8888_be_to_rgba8(lin)
         fmt_name = "ARGB8888"
     elif tfmt == 0x04 and len(payload) >= bw * bh * 8:
