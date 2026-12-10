@@ -187,13 +187,20 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
     eps = 0.25 + max(abs(bmax[k] - bmin[k]) for k in range(3)) * 0.1
 
     chosen: tuple[int, int] | None = None
+    best_score = -1.0
     for stride in stride_order:
         vb_start = idx_off - vertex_count * stride
         if vb_start < pos:
             continue
-        test_n = min(32, vertex_count)
+        test_n = min(64, vertex_count)
+        step_v = max(1, vertex_count // test_n)
         valid = 0
-        for vi in range(test_n):
+        nonzero = 0
+        checked = 0
+        for vi in range(0, vertex_count, step_v):
+            if checked >= test_n:
+                break
+            checked += 1
             x, y, z = struct.unpack_from(">3f", blk, vb_start + vi * stride)
             if (
                 math.isfinite(x)
@@ -204,9 +211,16 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
                 and bmin[2] - eps <= z <= bmax[2] + eps
             ):
                 valid += 1
-        if valid == test_n:
-            chosen = (vb_start, stride)
-            break
+                if abs(x) > 1e-4 or abs(y) > 1e-4 or abs(z) > 1e-4:
+                    nonzero += 1
+        if valid == checked and checked > 0 and nonzero >= max(1, checked // 2):
+            # Preferência pelo stride canônico com maior quantidade de vértices reais não-nulos
+            score = nonzero + (2.0 if (is_skinned_flag and stride == 48) or (not is_skinned_flag and stride in (28, 32, 36)) else 0.0)
+            if score > best_score:
+                best_score = score
+                chosen = (vb_start, stride)
+                if (is_skinned_flag and stride == 48) or (not is_skinned_flag and stride == 28):
+                    break
 
     if chosen is None:
         return None
@@ -275,6 +289,7 @@ def parse_exmesh_x360(blk: bytes) -> dict | None:
         "uvs": uvs,
         "triangles": all_triangles,
         "submeshes": submeshes,
+        "skin_weights": skin_weights,
         "skin_weights_count": len(skin_weights),
     }
 

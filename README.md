@@ -16,11 +16,14 @@ Projeto open-source de engenharia reversa, preservação técnica e desenvolvime
   - **Extrator 3D multi-submesh (`EXMesh`):** Blu completo (`3.668` verts / `4.956` tris, 90 ossos + cabeça morph) e Jade completa (`3.823` verts / `5.180` tris) renderizados com textura HD 1024×1024; arenas 3D gigantes mapeadas (até `100.052` triângulos em `0x4010027F`).
   - **Catálogo de áudio `MUSX v10` (Little-Endian):** **14/14 pacotes fechados com `end_diff = 0 B`** (`5.612` blocos / `988,8 MB` no Xbox 360; `5.577` blocos / `673,5 MB` no Wii).
   - **Testes unitários sintéticos:** `10/10` passando via `python -m unittest discover -s tools/tests -v`.
-- **Fase 3A/3B (Toolchain `devkitPro` + Engine Nativa C++17 Dual Switch ARM64 / Windows x64):** **Concluída** — [docs/05_build_nintendo_switch.md](docs/05_build_nintendo_switch.md).
-  - Ambiente `MSYS2` + `devkitPro` (`devkitA64` GCC 16.1.0, `libnx 4.12.0`, `switch-mesa 20.1.0`, `switch-glad`, `deko3d`) e `UCRT64 GCC` + `SDL2` instalados e verificados.
-  - Conversor `tools/06_build_switch_assets.py` gerando pacotes binários `.rmdl`/`.rtex` dos **8 personagens principais HD**.
-  - Executável nativo ARM64 **`rio_definitive.nro`** (`5,6 MB`, magic `NRO0`, 720p portátil / 1080p dock) e executável nativo PC **`rio_definitive.exe`** (OpenGL 3.3 Core + SDL2, teclado/mouse/controle) compartilhando 100% do renderizador e da cena.
-- **Fase 4 (Arenas 3D completas, Animações Esqueletais `EXSkeleton`, Áudio `MUSX` e Primeiro Minigame Jogável):** Próxima etapa.
+- **Fase 3A/3B (Toolchain `devkitPro` + Engine Nativa C++17 Dual Switch ARM64 / Windows x64):** Concluída — [docs/05_build_nintendo_switch.md](docs/05_build_nintendo_switch.md).
+- **Fase 4 & 5 (Vertical Slice Jogável — Arenas 3D, GPU Skinning, Áudio MUSX Real e 3 Minigames):** **Concluída** — [docs/06_vertical_slice_jogavel.md](docs/06_vertical_slice_jogavel.md).
+  - **GPU Linear Blend Skinning (`RMDL v2`, 96 ossos)** animando asas, pernas, cauda e cabeça dos 8 personagens principais.
+  - **3 Arenas 3D reais multi-texturizadas (`RSCE v1`)**: *Garagem do Luiz* (`50.432` tris, 56 texturas HD), *Praça do Rio* e *Avenida Carnaval*.
+  - **Áudio real do jogo (`MUSX v10` → `.wav` via `vgmstream`)** tocando no mixer `SDL2 Audio` (Windows e Switch).
+  - **Menu Principal com arte HD do Blu + Lobby de Seleção + 3 Minigames Jogáveis** (*Chuva de Frutas*, *Rei do Carnaval* e *Samba Ritmo* com beatmaps `.tsv` reais do disco) + Bots IA / Multiplayer Local 1–4P + Pódio 3D + Galeria 3D.
+  - **Ambos os alvos compilando com 0 warnings / 0 erros:** `rio_definitive.exe` (Windows x64) e `rio_definitive.nro` (`6,4 MB`, Nintendo Switch ARM64).
+- **Fase 6 (Expansão dos Minigames, Animações Originais `EXSkeleton` e Polimento/Benchmarks no Switch):** Próxima etapa.
 
 ## Estrutura de Pastas
 

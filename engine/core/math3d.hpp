@@ -74,6 +74,26 @@ struct Mat4 {
         return r;
     }
 
+    static Mat4 scale3(float sx, float sy, float sz) {
+        Mat4 r{};
+        r.m[0] = sx;
+        r.m[5] = sy;
+        r.m[10] = sz;
+        r.m[15] = 1.0f;
+        return r;
+    }
+
+    static Mat4 rotate_x(float radians) {
+        Mat4 r = identity();
+        float c = std::cos(radians);
+        float s = std::sin(radians);
+        r.m[5] = c;
+        r.m[6] = s;
+        r.m[9] = -s;
+        r.m[10] = c;
+        return r;
+    }
+
     static Mat4 rotate_y(float radians) {
         Mat4 r = identity();
         float c = std::cos(radians);
@@ -82,6 +102,17 @@ struct Mat4 {
         r.m[2] = -s;
         r.m[8] = s;
         r.m[10] = c;
+        return r;
+    }
+
+    static Mat4 rotate_z(float radians) {
+        Mat4 r = identity();
+        float c = std::cos(radians);
+        float s = std::sin(radians);
+        r.m[0] = c;
+        r.m[1] = s;
+        r.m[4] = -s;
+        r.m[5] = c;
         return r;
     }
 

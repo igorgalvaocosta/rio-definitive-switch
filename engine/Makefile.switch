@@ -1,6 +1,6 @@
 #---------------------------------------------------------------------------------
 # Rio Definitive Edition — Makefile Nintendo Switch ARM64 (.nro)
-# Requer devkitPro (devkitA64, libnx, switch-mesa, switch-glad)
+# Requer devkitPro (devkitA64, libnx, switch-mesa, switch-glad, switch-sdl2)
 #---------------------------------------------------------------------------------
 .SUFFIXES:
 
@@ -15,10 +15,10 @@ TARGET      := rio_definitive
 BUILD       := build_switch
 APP_TITLE   := Rio Definitive Edition
 APP_AUTHOR  := igorgalvaocosta
-APP_VERSION := 0.1.0-alpha
+APP_VERSION := 0.2.0-playable
 
-SOURCES     := renderer game platform/switch
-INCLUDES    := core renderer game
+SOURCES     := renderer audio game platform/switch
+INCLUDES    := core renderer audio game
 
 ARCH        := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
@@ -28,7 +28,7 @@ CXXFLAGS    := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 ASFLAGS     := -g $(ARCH)
 LDFLAGS     := -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS        := -lglad -lEGL -lglapi -ldrm_nouveau -lnx -lm
+LIBS        := -lSDL2 -lglad -lEGL -lglapi -ldrm_nouveau -lnx -lm
 
 LIBDIRS     := $(PORTLIBS) $(LIBNX)
 

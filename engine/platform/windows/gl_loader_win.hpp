@@ -34,7 +34,11 @@ inline PFNGLDELETEVERTEXARRAYSPROC p_glDeleteVertexArrays = nullptr;
 inline PFNGLGENBUFFERSPROC p_glGenBuffers = nullptr;
 inline PFNGLBINDBUFFERPROC p_glBindBuffer = nullptr;
 inline PFNGLBUFFERDATAPROC p_glBufferData = nullptr;
+inline PFNGLBUFFERSUBDATAPROC p_glBufferSubData = nullptr;
 inline PFNGLDELETEBUFFERSPROC p_glDeleteBuffers = nullptr;
+
+inline PFNGLUNIFORM2FPROC p_glUniform2f = nullptr;
+inline PFNGLUNIFORM4FPROC p_glUniform4f = nullptr;
 
 inline PFNGLENABLEVERTEXATTRIBARRAYPROC p_glEnableVertexAttribArray = nullptr;
 inline PFNGLVERTEXATTRIBPOINTERPROC p_glVertexAttribPointer = nullptr;
@@ -64,7 +68,9 @@ inline bool load_all_gl33() {
            load_fn(p_glUseProgram, "glUseProgram") &&
            load_fn(p_glGetUniformLocation, "glGetUniformLocation") &&
            load_fn(p_glUniform1i, "glUniform1i") &&
+           load_fn(p_glUniform2f, "glUniform2f") &&
            load_fn(p_glUniform3f, "glUniform3f") &&
+           load_fn(p_glUniform4f, "glUniform4f") &&
            load_fn(p_glUniformMatrix4fv, "glUniformMatrix4fv") &&
            load_fn(p_glGenVertexArrays, "glGenVertexArrays") &&
            load_fn(p_glBindVertexArray, "glBindVertexArray") &&
@@ -72,6 +78,7 @@ inline bool load_all_gl33() {
            load_fn(p_glGenBuffers, "glGenBuffers") &&
            load_fn(p_glBindBuffer, "glBindBuffer") &&
            load_fn(p_glBufferData, "glBufferData") &&
+           load_fn(p_glBufferSubData, "glBufferSubData") &&
            load_fn(p_glDeleteBuffers, "glDeleteBuffers") &&
            load_fn(p_glEnableVertexAttribArray, "glEnableVertexAttribArray") &&
            load_fn(p_glVertexAttribPointer, "glVertexAttribPointer") &&
@@ -96,7 +103,9 @@ inline bool load_all_gl33() {
 #define glUseProgram               rio_gl_win::p_glUseProgram
 #define glGetUniformLocation       rio_gl_win::p_glGetUniformLocation
 #define glUniform1i                rio_gl_win::p_glUniform1i
+#define glUniform2f                rio_gl_win::p_glUniform2f
 #define glUniform3f                rio_gl_win::p_glUniform3f
+#define glUniform4f                rio_gl_win::p_glUniform4f
 #define glUniformMatrix4fv         rio_gl_win::p_glUniformMatrix4fv
 #define glGenVertexArrays          rio_gl_win::p_glGenVertexArrays
 #define glBindVertexArray          rio_gl_win::p_glBindVertexArray
@@ -104,6 +113,7 @@ inline bool load_all_gl33() {
 #define glGenBuffers               rio_gl_win::p_glGenBuffers
 #define glBindBuffer               rio_gl_win::p_glBindBuffer
 #define glBufferData               rio_gl_win::p_glBufferData
+#define glBufferSubData            rio_gl_win::p_glBufferSubData
 #define glDeleteBuffers            rio_gl_win::p_glDeleteBuffers
 #define glEnableVertexAttribArray  rio_gl_win::p_glEnableVertexAttribArray
 #define glVertexAttribPointer      rio_gl_win::p_glVertexAttribPointer
