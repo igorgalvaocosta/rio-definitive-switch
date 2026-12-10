@@ -9,19 +9,22 @@ Projeto open-source de engenharia reversa, preservação técnica e desenvolvime
 - **Fase 0 (Viabilidade e Arquitetura):** Concluída.
 - **Fase 1A (Inventário Real — Wii `SRIE78`):** Concluída — [docs/01_inventario_wii.md](docs/01_inventario_wii.md).
 - **Fase 1B (Inventário Real — Xbox 360 + Comparativo):** Concluída — [docs/02_inventario_x360_e_comparativo.md](docs/02_inventario_x360_e_comparativo.md).
-- **Fase 2A (Engenharia Reversa de `GEOM` v282 / `EDL2` / Texturas HD / Malhas 3D):** **Concluída** — [docs/03_formato_geom_v282.md](docs/03_formato_geom_v282.md).
-  - Descompressor puro em Python para **Eurocom `EDL2` (`EDL\x82`)** validado em **39/39 blocos** (`68,0 MB` descomprimidos com 100% precisão).
-  - Decodificação visualmente validada de **texturas HD Xbox 360** (`1024×1024` `ARGB8888` e `DXT1/BC1` com untiling Xenos).
-  - Extração visualmente validada de **malhas 3D com skinning de 32 ossos** (`.obj` + `.mtl` + preview 3D).
-- **Fase 2B (Multi-submesh, Blu/Jade, Cenários, Áudio MUSX e Catálogo de Hashcodes):** Próxima etapa.
+- **Fase 2A (`GEOM` v282 / `EDL2` / Texturas HD / Malhas 3D Base):** Concluída — [docs/03_formato_geom_v282.md](docs/03_formato_geom_v282.md).
+- **Fase 2B (Multi-Submesh, Elenco Principal, DXT5/BC5, Cenários 3D e Áudio MUSX v10):** **Concluída** — [docs/04_catalogo_personagens_cenarios_audio.md](docs/04_catalogo_personagens_cenarios_audio.md).
+  - **Todo o elenco principal 100% identificado e validado visualmente:** **Blu** (`0x4010019C`), **Jade/Jewel** (`0x40100249`), **Rafael** (`0x4010024B`), **Eva** (`0x40100252`), **Nico** (`0x4010025F`), **Pedro** (`0x4010024A`), **Nigel** (`0x401001B2`), **Luiz** (`0x401001B5`), **Mauro** (`0x401002A4`) e **Saguis/Marmosets** (`0x401001B8`/`0x401002A5`).
+  - **4 formatos de textura Xbox 360 decodificados e validados visualmente:** `ARGB8888`, `DXT1/BC1`, `DXT5/BC3` (`fmt=0x01 flg=0x04`) e `DXN/BC5` Normal Maps (`fmt=0x0C`).
+  - **Extrator 3D multi-submesh (`EXMesh`):** Blu completo (`3.668` verts / `4.956` tris, 90 ossos + cabeça morph) e Jade completa (`3.823` verts / `5.180` tris) renderizados com textura HD 1024×1024; arenas 3D gigantes mapeadas (até `100.052` triângulos em `0x4010027F`).
+  - **Catálogo de áudio `MUSX v10` (Little-Endian):** **14/14 pacotes fechados com `end_diff = 0 B`** (`5.612` blocos / `988,8 MB` no Xbox 360; `5.577` blocos / `673,5 MB` no Wii).
+  - **Testes unitários sintéticos:** `10/10` passando via `python -m unittest discover -s tools/tests -v`.
+- **Fase 3 (Setup `devkitPro` + Engine Nativa C++ Dual Windows/Switch renderizando Blu 3D em `.nro`):** Próxima etapa.
 
 ## Estrutura de Pastas
 
-- `docs/` — Documentação técnica viva (inventários, especificações binárias, minigames e benchmarks).
+- `docs/` — Documentação técnica viva (inventários, especificações binárias, catálogo de personagens/cenários/áudio).
 - `originals/` — **Somente leitura / fora do Git.** Cópias legais originais preservadas intactas.
 - `work/` — **Fora do Git.** Imagens de trabalho, relatórios, amostras extraídas e previews convertidos.
-- `tools/` — Ferramentas open-source em Python 3.14 (sem dependências externas obrigatórias).
-- `engine/` — Código-fonte nativo C++17/20 do port (Windows x64 + Switch ARM64) — *início previsto na Fase 3*.
+- `tools/` — Ferramentas open-source em Python 3.14 (zero dependências externas obrigatórias) + `tools/tests/`.
+- `engine/` — Código-fonte nativo C++17/20 do port (Windows x64 + Switch ARM64) — *início na Fase 3*.
 - `build/` e `dist/` — **Fora do Git.** Artefatos compilados e pacote final `.nro` + `assets/`.
 
 ## Ferramentas Criadas e Validadas (`tools/`)
@@ -32,6 +35,15 @@ Projeto open-source de engenharia reversa, preservação técnica e desenvolvime
 - `tools/02_inspect_enginex_packs.py` — Inspetor/extrator EngineXT `.BIN`/`.000` (Wii — `300/300` `diff=0`).
 - `tools/02b_inspect_x360_packs.py` — Inspetor/extrator/comparador EngineXT `.BIN`/`.000` (Xbox 360 — `287/287` `diff=0`).
 - `tools/parsers/edl.py` — Descompressor puro Python para Eurocom `EDL0` / `EDL1` / `EDL2` (`EDL\x82`).
-- `tools/parsers/textures.py` — Untiling Xenos Xbox 360 (`XGAddress2DTiledOffset`), decodificadores `ARGB8888`/`DXT1`/`DXT5` e escritor PNG puro.
-- `tools/03_extract_geom_textures.py` — Extrator de texturas HD de bancos `GEOM` v282 (Xbox 360).
-- `tools/04_extract_geom_meshes.py` — Extrator de malhas 3D `EXMesh` (`.obj`/`.mtl`) com gerador de preview 3D.
+- `tools/parsers/textures.py` — Untiling Xenos Xbox 360 (`XGAddress2DTiledOffset`), decodificadores `ARGB8888`/`DXT1`/`DXT5`/`DXN_BC5` e escritor PNG puro.
+- `tools/parsers/geom.py` — Parser completo `GEOM v282` (`EXMaterial`, `EXMesh` single e multi-submesh com `BaseVertexIndex`, leitura direta da ISO X360).
+- `tools/03_extract_geom_textures.py` — Extrator de texturas HD de bancos `GEOM` v282 (via `.edb` ou `--iso --hashcode`).
+- `tools/04_extract_geom_meshes.py` — Extrator de malhas 3D `EXMesh` multi-submesh (`.obj`/`.mtl`, `--merge-scene`, `--preview` texturizado).
+- `tools/05_inspect_musx_audio.py` — Catalogador e extrator de bancos de áudio `MUSX v10` (Xbox 360 e Wii).
+- `tools/tests/test_parsers.py` — Suíte de testes unitários sintéticos (sem depender de arquivos do jogo).
+
+## Como Rodar os Testes
+
+```powershell
+python -m unittest discover -s tools/tests -v
+```

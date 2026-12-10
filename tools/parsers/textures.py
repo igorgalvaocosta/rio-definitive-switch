@@ -11,6 +11,7 @@ Inclui:
 
 from __future__ import annotations
 
+import math
 import struct
 import zlib
 
@@ -235,3 +236,131 @@ def decode_dxt5_to_rgba8(dxt_linear: bytes | bytearray, width: int, height: int)
                     out[dst + 2] = b
                     out[dst + 3] = a
     return out
+
+
+def _decode_bc4_channel(block8: bytes | bytearray, pos: int) -> list[int]:
+    """Decodifica 1 bloco BC4 (8 bytes = 2 endpoints + 16 índices de 3 bits) em 16 valores 0..255."""
+    c0 = block8[pos]
+    c1 = block8[pos + 1]
+    bits = int.from_bytes(block8[pos + 2 : pos + 8], "little")
+    if c0 > c1:
+        pal = (
+            c0,
+            c1,
+            (6 * c0 + 1 * c1) // 7,
+            (5 * c0 + 2 * c1) // 7,
+            (4 * c0 + 3 * c1) // 7,
+            (3 * c0 + 4 * c1) // 7,
+            (2 * c0 + 5 * c1) // 7,
+            (1 * c0 + 6 * c1) // 7,
+        )
+    else:
+        pal = (
+            c0,
+            c1,
+            (4 * c0 + 1 * c1) // 5,
+            (3 * c0 + 2 * c1) // 5,
+            (2 * c0 + 3 * c1) // 5,
+            (1 * c0 + 4 * c1) // 5,
+            0,
+            255,
+        )
+    return [pal[(bits >> (i * 3)) & 7] for i in range(16)]
+
+
+def decode_dxn_bc5_to_rgba8(dxn_linear: bytes | bytearray, width: int, height: int) -> bytearray:
+    """
+    Decodifica buffer linear DXN / BC5 (2 canais RG comprimidos, 16 bytes/bloco 4x4)
+    para Normal Map RGBA8 reconstruindo Z = sqrt(max(0, 1 - nx^2 - ny^2)).
+    """
+    bw = max(1, width // 4)
+    bh = max(1, height // 4)
+    out = bytearray(width * height * 4)
+    pos = 0
+    for by in range(bh):
+        for bx in range(bw):
+            # Xbox 360 DXN (GPUTEXTUREFORMAT_DXN): bloco 0 = X (R), bloco 1 = Y (G)
+            ch_x = _decode_bc4_channel(dxn_linear, pos)
+            ch_y = _decode_bc4_channel(dxn_linear, pos + 8)
+            pos += 16
+            for py in range(4):
+                y = by * 4 + py
+                if y >= height:
+                    continue
+                for px in range(4):
+                    x = bx * 4 + px
+                    if x >= width:
+                        continue
+                    idx = py * 4 + px
+                    rx = ch_x[idx]
+                    ry = ch_y[idx]
+                    nx = (rx / 127.5) - 1.0
+                    ny = (ry / 127.5) - 1.0
+                    nz2 = max(0.0, 1.0 - nx * nx - ny * ny)
+                    rz = int(round((math.sqrt(nz2) * 0.5 + 0.5) * 255.0))
+                    dst = (y * width + x) * 4
+                    out[dst] = rx
+                    out[dst + 1] = ry
+                    out[dst + 2] = max(0, min(255, rz))
+                    out[dst + 3] = 255
+    return out
+
+
+def decode_extexture_x360(blk: bytes) -> dict | None:
+    """
+    Decodifica um bloco EXTexture (0x08000008) de GEOM v282 (Xbox 360) para RGBA8.
+
+    Formatos comprovados em Rio (X360):
+      - fmt=0x01, ratio >= 3.5 (ex. flg=0x10): ARGB8888 (tiled se flg & 0x10)
+      - fmt=0x01, ratio < 3.5  (ex. flg=0x04): DXT5 / BC3 (16 B/bloco 4x4, Xenos tiled + swap16)
+      - fmt=0x04               (ex. flg=0x04): DXT1 / BC1 (8 B/bloco 4x4, Xenos tiled + swap16)
+      - fmt=0x05 / 0x06                      : DXT5 / BC3 (16 B/bloco 4x4, Xenos tiled + swap16)
+      - fmt=0x0C               (ex. flg=0x00): DXN  / BC5 Normal Map (16 B/bloco 4x4, Xenos tiled + swap16)
+    """
+    if len(blk) < 0x70 or struct.unpack_from(">I", blk, 0)[0] != 0x08000008:
+        return None
+
+    w, h = struct.unpack_from(">HH", blk, 0x28)
+    mips = blk[0x33]
+    tflg = blk[0x2E]
+    tfmt = blk[0x2F]
+    data_off = 0x50 + struct.unpack_from(">I", blk, 0x50)[0]
+    pix_sz = struct.unpack_from(">I", blk, 0x60)[0]
+
+    if w == 0 or h == 0 or data_off + pix_sz > len(blk):
+        return None
+
+    payload = blk[data_off : data_off + pix_sz]
+    ratio = pix_sz / max(1, w * h)
+    bw = max(1, w // 4)
+    bh = max(1, h // 4)
+
+    if tfmt == 0x01 and ratio >= 3.5 and len(payload) >= w * h * 4:
+        lin = untile_x360_2d(payload, w, h, 4) if (tflg & 0x10) else payload[: w * h * 4]
+        rgba = argb8888_be_to_rgba8(lin)
+        fmt_name = "ARGB8888"
+    elif tfmt == 0x04 and len(payload) >= bw * bh * 8:
+        lin = swap16_buffer(untile_x360_2d(payload, bw, bh, 8))
+        rgba = decode_dxt1_to_rgba8(lin, w, h)
+        fmt_name = "DXT1"
+    elif tfmt in (0x01, 0x05, 0x06) and len(payload) >= bw * bh * 16:
+        lin = swap16_buffer(untile_x360_2d(payload, bw, bh, 16))
+        rgba = decode_dxt5_to_rgba8(lin, w, h)
+        fmt_name = "DXT5"
+    elif tfmt == 0x0C and len(payload) >= bw * bh * 16:
+        lin = swap16_buffer(untile_x360_2d(payload, bw, bh, 16))
+        rgba = decode_dxn_bc5_to_rgba8(lin, w, h)
+        fmt_name = "DXN_BC5"
+    else:
+        return None
+
+    return {
+        "width": w,
+        "height": h,
+        "mips": mips,
+        "flags": tflg,
+        "fmt_code": tfmt,
+        "fmt_name": fmt_name,
+        "pixel_size": pix_sz,
+        "rgba": rgba,
+    }
