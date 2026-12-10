@@ -53,19 +53,45 @@ bool AudioEngine::init(const std::string& assets_dir) {
         return false;
     }
 
-    const std::pair<const char*, const char*> files[] = {
+    // 1. Trilhas musicais reais normalizadas
+    const std::pair<const char*, const char*> music_files[] = {
         {"menu",  "bgm_menu.wav"},
         {"game",  "bgm_game.wav"},
         {"samba", "bgm_samba.wav"},
     };
-    for (const auto& kv : files) {
+    for (const auto& kv : music_files) {
         std::vector<int16_t> pcm;
         std::string full = assets_dir + "/audio/" + kv.second;
         if (load_wav_22k_stereo(full, pcm)) {
             tracks_.push_back({kv.first, std::move(pcm)});
-            std::printf("[AUDIO OK] Carregada trilha real: %s (%zu amostras)\n", kv.second, tracks_.back().samples.size());
+            std::printf("[AUDIO OK] Musica real carregada: %s (%zu amostras)\n", kv.second, tracks_.back().samples.size());
         }
     }
+
+    // 2. 11 Efeitos sonoros reais extraidos dos bancos SBNK do Xbox 360 (zero bipes sintetizados!)
+    const char* sfx_files[static_cast<int>(SfxType::Count)] = {
+        "sfx_ui_move.wav",
+        "sfx_ui_confirm.wav",
+        "sfx_jump.wav",
+        "sfx_flap.wav",
+        "sfx_dash.wav",
+        "sfx_pickup.wav",
+        "sfx_pickup_gold.wav",
+        "sfx_crown_steal.wav",
+        "sfx_note_perfect.wav",
+        "sfx_note_miss.wav",
+        "sfx_victory.wav",
+    };
+    sfx_clips_.resize(static_cast<size_t>(SfxType::Count));
+    int loaded_sfx = 0;
+    for (int i = 0; i < static_cast<int>(SfxType::Count); ++i) {
+        sfx_clips_[i].id = sfx_files[i];
+        if (load_wav_22k_stereo(assets_dir + "/audio/" + sfx_files[i], sfx_clips_[i].samples)) {
+            loaded_sfx++;
+        }
+    }
+    std::printf("[AUDIO OK] %d/%d efeitos sonoros reais SBNK carregados (Musica %.0f%% / SFX %.0f%%)\n",
+                loaded_sfx, static_cast<int>(SfxType::Count), music_volume_ * 100.0f, sfx_volume_ * 100.0f);
 
     SDL_AudioSpec want{};
     want.freq = kSampleRate;
@@ -93,7 +119,8 @@ void AudioEngine::shutdown() {
         dev_id_ = 0;
     }
     tracks_.clear();
-    tones_.clear();
+    sfx_clips_.clear();
+    voices_.clear();
     ready_ = false;
 }
 
@@ -125,29 +152,31 @@ void AudioEngine::stop_music() {
 
 void AudioEngine::play_sfx(SfxType sfx, float pitch_mul) {
     if (!ready_) return;
-    SDL_LockAudioDevice(dev_id_);
-    auto push = [&](float f0, float f1, float dur, float vol, bool sq = false) {
-        if (tones_.size() < 24) {
-            tones_.push_back({f0 * pitch_mul, f1 * pitch_mul, 0.0f, 0.0f, dur, vol, sq});
-        }
-    };
+    int idx = static_cast<int>(sfx);
+    if (idx < 0 || idx >= static_cast<int>(sfx_clips_.size())) return;
+    if (sfx_clips_[idx].samples.size() < 4) return;
+
+    float per_gain = 1.0f;
     switch (sfx) {
-        case SfxType::UiMove:      push(520.0f, 640.0f, 0.055f, 0.16f); break;
-        case SfxType::UiConfirm:   push(587.0f, 880.0f, 0.12f, 0.22f); break;
-        case SfxType::Jump:        push(260.0f, 520.0f, 0.13f, 0.20f); break;
-        case SfxType::Flap:        push(190.0f, 340.0f, 0.09f, 0.16f); break;
-        case SfxType::Dash:        push(420.0f, 160.0f, 0.14f, 0.22f, true); break;
-        case SfxType::Pickup:      push(660.0f, 990.0f, 0.11f, 0.24f); break;
-        case SfxType::PickupGold:  push(880.0f, 1320.0f, 0.20f, 0.28f); break;
-        case SfxType::CrownSteal:  push(523.0f, 1046.0f, 0.25f, 0.30f); break;
-        case SfxType::NotePerfect: push(784.0f, 1175.0f, 0.12f, 0.26f); break;
-        case SfxType::NoteMiss:    push(180.0f, 110.0f, 0.18f, 0.22f, true); break;
-        case SfxType::Victory:
-            push(523.25f, 523.25f, 0.16f, 0.24f);
-            push(659.25f, 659.25f, 0.24f, 0.24f);
-            push(783.99f, 1046.5f, 0.42f, 0.28f);
-            break;
+        case SfxType::UiMove:      per_gain = 0.65f; break;
+        case SfxType::UiConfirm:   per_gain = 0.80f; break;
+        case SfxType::Jump:        per_gain = 0.72f; break;
+        case SfxType::Flap:        per_gain = 0.55f; break;
+        case SfxType::Dash:        per_gain = 0.78f; break;
+        case SfxType::Pickup:      per_gain = 0.85f; break;
+        case SfxType::PickupGold:  per_gain = 0.95f; break;
+        case SfxType::CrownSteal:  per_gain = 0.95f; break;
+        case SfxType::NotePerfect: per_gain = 0.85f; break;
+        case SfxType::NoteMiss:    per_gain = 0.65f; break;
+        case SfxType::Victory:     per_gain = 1.00f; break;
+        default: break;
     }
+
+    SDL_LockAudioDevice(dev_id_);
+    if (voices_.size() >= 16) {
+        voices_.erase(voices_.begin());
+    }
+    voices_.push_back({idx, 0.0f, std::clamp(pitch_mul, 0.65f, 1.55f), per_gain});
     SDL_UnlockAudioDevice(dev_id_);
 }
 
@@ -158,12 +187,11 @@ void AudioEngine::sdl_callback(void* userdata, uint8_t* stream, int len) {
 }
 
 void AudioEngine::mix(int16_t* out, int stereo_frames) {
-    const float dt = 1.0f / static_cast<float>(kSampleRate);
-
     for (int f = 0; f < stereo_frames; ++f) {
         float l = 0.0f;
         float r = 0.0f;
 
+        // 1. Musica de fundo real (alta, nitida e presente!)
         if (current_track_ >= 0 && current_track_ < static_cast<int>(tracks_.size())) {
             const auto& pcm = tracks_[current_track_].samples;
             if (pcm.size() >= 2) {
@@ -174,28 +202,31 @@ void AudioEngine::mix(int16_t* out, int stereo_frames) {
             }
         }
 
-        for (size_t i = 0; i < tones_.size(); ) {
-            auto& t = tones_[i];
-            t.elapsed += dt;
-            if (t.elapsed >= t.duration) {
-                tones_.erase(tones_.begin() + static_cast<ptrdiff_t>(i));
+        // 2. Vozes PCM reais de SFX com interpolacao linear de pitch
+        for (size_t i = 0; i < voices_.size(); ) {
+            auto& v = voices_[i];
+            const auto& pcm = sfx_clips_[v.clip_idx].samples;
+            size_t total_frames = pcm.size() / 2;
+            size_t i0 = static_cast<size_t>(v.pos_frames);
+            if (i0 + 1 >= total_frames) {
+                voices_.erase(voices_.begin() + static_cast<ptrdiff_t>(i));
                 continue;
             }
-            float u = t.elapsed / t.duration;
-            float freq = t.freq + (t.freq_end - t.freq) * u;
-            t.phase += 2.0f * 3.14159265f * freq * dt;
-            float env = (1.0f - u) * (1.0f - u);
-            float s = t.square ? (std::sin(t.phase) >= 0.0f ? 0.5f : -0.5f) : std::sin(t.phase);
-            float v = s * t.volume * env;
-            l += v;
-            r += v;
+            float frac = v.pos_frames - static_cast<float>(i0);
+            float sl = (pcm[i0 * 2] * (1.0f - frac) + pcm[(i0 + 1) * 2] * frac) / 32768.0f;
+            float sr = (pcm[i0 * 2 + 1] * (1.0f - frac) + pcm[(i0 + 1) * 2 + 1] * frac) / 32768.0f;
+            float g = sfx_volume_ * v.gain;
+            l += sl * g;
+            r += sr * g;
+            v.pos_frames += v.rate;
             ++i;
         }
 
-        l = std::clamp(l, -0.98f, 0.98f);
-        r = std::clamp(r, -0.98f, 0.98f);
-        out[f * 2] = static_cast<int16_t>(l * 32767.0f);
-        out[f * 2 + 1] = static_cast<int16_t>(r * 32767.0f);
+        // Soft limiter suave para evitar distorcao em picos
+        if (std::fabs(l) > 0.90f) l = std::tanh(l);
+        if (std::fabs(r) > 0.90f) r = std::tanh(r);
+        out[f * 2]     = static_cast<int16_t>(std::clamp(l, -0.99f, 0.99f) * 32767.0f);
+        out[f * 2 + 1] = static_cast<int16_t>(std::clamp(r, -0.99f, 0.99f) * 32767.0f);
     }
 }
 

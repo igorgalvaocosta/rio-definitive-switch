@@ -90,6 +90,10 @@ struct BirdActor {
     float yaw = 0.0f;
     float turn_lean = 0.0f;
     bool grounded = true;
+    float walk_phase = 0.0f;   // fase de passada ligada a distancia real (zero deslizamento)
+    float air_blend = 0.0f;    // transicao suave 0..1 chao <-> voo para abrir/fechar asas
+    float squash = 0.0f;       // elastico de pulo (+) e aterrissagem (-)
+    float flap_sfx_cd = 0.0f;  // controle de ritmo do som de bater asas
     float dash_timer = 0.0f;
     float dash_cooldown = 0.0f;
     float stun_timer = 0.0f;
@@ -99,6 +103,7 @@ struct BirdActor {
     int combo = 0;
     float combo_timer = 0.0f;
     float ai_think = 0.0f;
+    float bot_pause = 0.0f;    // pausa humana no inicio e apos pegar fruta
     Vec3 ai_target{0.0f, 0.0f, 0.0f};
 };
 
@@ -133,8 +138,8 @@ private:
     void update_results(const FrameInput& in, float dt);
     void update_gallery(const FrameInput& in, float dt);
 
-    void spawn_fruit();
-    void step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt, float radius, float floor_y);
+    void spawn_fruit(bool center_ring = false);
+    void step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt, float radius, float floor_y, bool crown_carrier = false);
     void compute_bot_input(BirdActor& bot, int idx, PlayerInput& out, float dt, bool crown_mode);
 
     void render_arena_world(int width, int height, bool crown_mode, bool samba_mode);
@@ -163,6 +168,10 @@ private:
     // Texturas oficiais da interface Xbox 360
     GpuTexture tex_font_{};
     GpuTexture tex_logo_rio_{};
+    GpuTexture tex_logo_outline_{};
+    GpuTexture tex_bg_skyline_{};    // Menu oficial Pao de Acucar + moldura floral dourada (0x40100078 blk026)
+    GpuTexture tex_map_rio_{};       // Mapa oficial dobrado do Rio com pegadas + logo (0x40100078 blk028)
+    GpuTexture tex_scroll_macaw_{};  // Pergaminho azul com silhueta do Blu (0x40100078 blk040)
     GpuTexture tex_bg_yellow_{};
     GpuTexture tex_bg_confetti_{};
     GpuTexture tex_banner_beach_{};
@@ -176,6 +185,7 @@ private:
     GpuTexture tex_hud_timer_{};
     GpuTexture tex_hud_pill_{};
     GpuTexture tex_thumbs_[3]{};      // 0=Luiz, 1=Beach, 2=Samba
+    GpuTexture tex_stage_icons_[3]{}; // 0=Luiz Autos, 1=Barraca Frutas, 2=Carnaval Poster
 
     GameState state_ = GameState::Title;
     MinigameType active_minigame_ = MinigameType::Fruits;

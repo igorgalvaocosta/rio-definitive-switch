@@ -43,11 +43,16 @@ struct GpuScene {
 
 struct AnimPoseParams {
     float time = 0.0f;
+    float walk_phase = 0.0f;    // fase acumulada pela distancia percorrida (zero deslizamento!)
     float move_speed = 0.0f;    // 0..1
-    float airborne = 0.0f;      // 0 = chao, 1 = no ar/planando
+    float airborne = 0.0f;      // 0..1 suavizado (0 = chao asas fechadas, 1 = voando asas abertas!)
+    float vel_y = 0.0f;         // velocidade vertical para arco de pulo/planar
     float flap_boost = 0.0f;    // 0..1 batida forte
+    float dash_blend = 0.0f;    // 0..1 mergulho aerodinamico de dash
+    float squash = 0.0f;        // -1..+1 compressao de aterrissagem / esticamento de pulo
     float dance_energy = 0.0f;  // 0..1 danca de carnaval
     float turn_lean = 0.0f;     // -1..1 inclinacao de curva
+    bool showcase = false;      // pose heroica semi-aberta para galeria/selecao
 };
 
 class GlRenderer {

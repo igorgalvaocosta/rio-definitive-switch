@@ -7,7 +7,7 @@
 namespace rio {
 
 enum class SfxType {
-    UiMove,
+    UiMove = 0,
     UiConfirm,
     Jump,
     Flap,
@@ -17,7 +17,8 @@ enum class SfxType {
     CrownSteal,
     NotePerfect,
     NoteMiss,
-    Victory
+    Victory,
+    Count
 };
 
 class AudioEngine {
@@ -30,19 +31,16 @@ public:
     void play_sfx(SfxType sfx, float pitch_mul = 1.0f);
 
 private:
-    struct MusicTrack {
+    struct AudioClip {
         std::string id;
         std::vector<int16_t> samples;  // 22050 Hz stereo intercalado
     };
 
-    struct ActiveTone {
-        float freq = 440.0f;
-        float freq_end = 440.0f;
-        float phase = 0.0f;
-        float elapsed = 0.0f;
-        float duration = 0.12f;
-        float volume = 0.25f;
-        bool square = false;
+    struct ActiveVoice {
+        int clip_idx = -1;
+        float pos_frames = 0.0f;  // em frames estereo (1 frame = 2 int16)
+        float rate = 1.0f;
+        float gain = 1.0f;
     };
 
     static void sdl_callback(void* userdata, uint8_t* stream, int len);
@@ -50,11 +48,13 @@ private:
     bool load_wav_22k_stereo(const std::string& path, std::vector<int16_t>& out);
 
     uint32_t dev_id_ = 0;
-    std::vector<MusicTrack> tracks_;
+    std::vector<AudioClip> tracks_;
+    std::vector<AudioClip> sfx_clips_;  // indexado por SfxType
+    std::vector<ActiveVoice> voices_;
     int current_track_ = -1;
     size_t music_pos_ = 0;
-    float music_volume_ = 0.42f;
-    std::vector<ActiveTone> tones_;
+    float music_volume_ = 0.86f;
+    float sfx_volume_ = 0.48f;
     bool ready_ = false;
 };
 

@@ -127,25 +127,32 @@ bool RioGame::init(const std::string& assets_dir) {
     }
 
     // 2. Pacote oficial de UI, logo, botoes, retratos e HUD do Xbox 360
-    tex_logo_rio_     = load_ui_tex(renderer_, assets_dir + "/ui/logo_rio.rtex", true);
-    tex_bg_yellow_    = load_ui_tex(renderer_, assets_dir + "/ui/bg_yellow.rtex", false);  // Repetivel!
-    tex_bg_confetti_  = load_ui_tex(renderer_, assets_dir + "/ui/bg_confetti.rtex", true);
-    tex_banner_beach_ = load_ui_tex(renderer_, assets_dir + "/ui/banner_beach.rtex", true);
-    tex_buttons_      = load_ui_tex(renderer_, assets_dir + "/ui/buttons.rtex", true);
-    tex_scroll_panel_ = load_ui_tex(renderer_, assets_dir + "/ui/scroll_panel.rtex", true);
-    tex_monkey_panel_ = load_ui_tex(renderer_, assets_dir + "/ui/monkey_panel.rtex", true);
-    tex_feathers_     = load_ui_tex(renderer_, assets_dir + "/ui/feathers.rtex", true);
-    tex_portraits_    = load_ui_tex(renderer_, assets_dir + "/ui/hud_portraits.rtex", true);
-    tex_hud_bars_     = load_ui_tex(renderer_, assets_dir + "/ui/hud_bars.rtex", true);
-    tex_hud_badges_[0] = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_blue.rtex", true);
-    tex_hud_badges_[1] = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_green.rtex", true);
-    tex_hud_badges_[2] = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_yellow.rtex", true);
-    tex_hud_badges_[3] = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_red.rtex", true);
-    tex_hud_timer_    = load_ui_tex(renderer_, assets_dir + "/ui/hud_timer.rtex", true);
-    tex_hud_pill_     = load_ui_tex(renderer_, assets_dir + "/ui/hud_pill_blue.rtex", true);
-    tex_thumbs_[0]    = load_ui_tex(renderer_, assets_dir + "/ui/thumb_luiz.rtex", true);
-    tex_thumbs_[1]    = load_ui_tex(renderer_, assets_dir + "/ui/thumb_beach.rtex", true);
-    tex_thumbs_[2]    = load_ui_tex(renderer_, assets_dir + "/ui/thumb_samba.rtex", true);
+    tex_logo_rio_       = load_ui_tex(renderer_, assets_dir + "/ui/logo_rio.rtex", true);
+    tex_logo_outline_   = load_ui_tex(renderer_, assets_dir + "/ui/logo_rio_outline.rtex", true);
+    tex_bg_skyline_     = load_ui_tex(renderer_, assets_dir + "/ui/bg_rio_skyline.rtex", true);
+    tex_map_rio_        = load_ui_tex(renderer_, assets_dir + "/ui/map_rio.rtex", true);
+    tex_scroll_macaw_   = load_ui_tex(renderer_, assets_dir + "/ui/scroll_macaw.rtex", true);
+    tex_bg_yellow_      = load_ui_tex(renderer_, assets_dir + "/ui/bg_yellow.rtex", false);  // Repetivel!
+    tex_bg_confetti_    = load_ui_tex(renderer_, assets_dir + "/ui/bg_confetti.rtex", true);
+    tex_banner_beach_   = load_ui_tex(renderer_, assets_dir + "/ui/banner_beach.rtex", true);
+    tex_buttons_        = load_ui_tex(renderer_, assets_dir + "/ui/buttons.rtex", true);
+    tex_scroll_panel_   = load_ui_tex(renderer_, assets_dir + "/ui/scroll_panel.rtex", true);
+    tex_monkey_panel_   = load_ui_tex(renderer_, assets_dir + "/ui/monkey_panel.rtex", true);
+    tex_feathers_       = load_ui_tex(renderer_, assets_dir + "/ui/feathers.rtex", true);
+    tex_portraits_      = load_ui_tex(renderer_, assets_dir + "/ui/hud_portraits.rtex", true);
+    tex_hud_bars_       = load_ui_tex(renderer_, assets_dir + "/ui/hud_bars.rtex", true);
+    tex_hud_badges_[0]  = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_blue.rtex", true);
+    tex_hud_badges_[1]  = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_green.rtex", true);
+    tex_hud_badges_[2]  = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_yellow.rtex", true);
+    tex_hud_badges_[3]  = load_ui_tex(renderer_, assets_dir + "/ui/hud_badge_red.rtex", true);
+    tex_hud_timer_      = load_ui_tex(renderer_, assets_dir + "/ui/hud_timer.rtex", true);
+    tex_hud_pill_       = load_ui_tex(renderer_, assets_dir + "/ui/hud_pill_blue.rtex", true);
+    tex_thumbs_[0]      = load_ui_tex(renderer_, assets_dir + "/ui/thumb_luiz.rtex", true);
+    tex_thumbs_[1]      = load_ui_tex(renderer_, assets_dir + "/ui/thumb_beach.rtex", true);
+    tex_thumbs_[2]      = load_ui_tex(renderer_, assets_dir + "/ui/thumb_samba.rtex", true);
+    tex_stage_icons_[0] = load_ui_tex(renderer_, assets_dir + "/ui/icon_luiz_garage.rtex", true);
+    tex_stage_icons_[1] = load_ui_tex(renderer_, assets_dir + "/ui/icon_fruit_stand.rtex", true);
+    tex_stage_icons_[2] = load_ui_tex(renderer_, assets_dir + "/ui/icon_carnaval.rtex", true);
 
     // 3. Carrega os 8 personagens RMDL v2 + RTEX HD + arte HD transparente
     for (const auto& def : kCastDefs) {
@@ -209,7 +216,7 @@ bool RioGame::init(const std::string& assets_dir) {
         }
     }
 
-    std::printf("[RIO GAME V3] Pronto: %zu chars, %zu frutas 3D reais, %zu arenas HD, %zu beatmaps\n",
+    std::printf("[RIO GAME V4] Pronto: %zu chars (16-bone FK), %zu frutas 3D, %zu arenas HD, %zu beatmaps\n",
                 chars_.size(), fruit_props_.size(), arenas_.size(), rhythm_tracks_.size());
 
     audio_.play_music("menu");
@@ -221,6 +228,10 @@ void RioGame::shutdown() {
     audio_.shutdown();
     renderer_.destroy_texture(tex_font_);
     renderer_.destroy_texture(tex_logo_rio_);
+    renderer_.destroy_texture(tex_logo_outline_);
+    renderer_.destroy_texture(tex_bg_skyline_);
+    renderer_.destroy_texture(tex_map_rio_);
+    renderer_.destroy_texture(tex_scroll_macaw_);
     renderer_.destroy_texture(tex_bg_yellow_);
     renderer_.destroy_texture(tex_bg_confetti_);
     renderer_.destroy_texture(tex_banner_beach_);
@@ -234,6 +245,7 @@ void RioGame::shutdown() {
     renderer_.destroy_texture(tex_hud_timer_);
     renderer_.destroy_texture(tex_hud_pill_);
     for (auto& t : tex_thumbs_) renderer_.destroy_texture(t);
+    for (auto& ic : tex_stage_icons_) renderer_.destroy_texture(ic);
 
     for (auto& c : chars_) {
         renderer_.destroy_mesh(c.mesh);
@@ -272,11 +284,12 @@ void RioGame::start_minigame(MinigameType type) {
     if (nchars == 0) return;
 
     float floor_y = (!arenas_.empty() ? arenas_[selected_arena_].floor_y : 0.02f);
+    // Posicoes simetricas nos cantos externos para largada justa entre P1 e bots
     const Vec3 spawns[4] = {
-        {-2.0f, floor_y,  1.8f},
-        { 2.0f, floor_y,  1.8f},
-        {-2.0f, floor_y, -1.6f},
-        { 2.0f, floor_y, -1.6f},
+        {-2.6f, floor_y,  2.1f},
+        { 2.6f, floor_y,  2.1f},
+        {-2.6f, floor_y, -2.0f},
+        { 2.6f, floor_y, -2.0f},
     };
 
     for (int i = 0; i < 4; ++i) {
@@ -288,6 +301,9 @@ void RioGame::start_minigame(MinigameType type) {
         a.pos = spawns[i];
         a.yaw = std::atan2(-a.pos.x, -a.pos.z);
         a.grounded = true;
+        // Largada amigavel: bots dao uma olhadinha ao redor antes de sair correndo!
+        a.bot_pause = a.is_human ? 0.0f : (1.15f + i * 0.25f);
+        a.ai_think = 0.25f + i * 0.15f;
     }
 
     fruits_.clear();
@@ -301,10 +317,10 @@ void RioGame::start_minigame(MinigameType type) {
     if (type == MinigameType::Fruits) {
         state_ = GameState::PlayingFruits;
         match_timer_ = 60.0f;
-        // Spawna 12 frutas reais ja pousadas e algumas caindo para acao imediata!
-        for (int i = 0; i < 12; ++i) {
-            spawn_fruit();
-            if (i < 8 && !fruits_.empty()) {
+        // Spawna 8 frutas bem espacadas (minimo 1.35m entre elas) para disputa justa!
+        for (int i = 0; i < 8; ++i) {
+            spawn_fruit(true);
+            if (i < 6 && !fruits_.empty()) {
                 fruits_.back().pos.y = floor_y + 0.30f;
                 fruits_.back().vel = {0.0f, 0.0f, 0.0f};
             }
@@ -323,8 +339,8 @@ void RioGame::start_minigame(MinigameType type) {
         samba_feedback_.clear();
         samba_feedback_timer_ = 0.0f;
         for (int i = 0; i < 4; ++i) {
-            actors_[i].pos = {-2.2f + i * 1.15f, floor_y, 0.4f};
-            actors_[i].yaw = 0.15f;
+            actors_[i].pos = {-2.80f + i * 1.22f, floor_y, 0.55f};
+            actors_[i].yaw = 0.14f;
             lane_flash_[i] = 0.0f;
         }
         if (!rhythm_tracks_.empty()) {
@@ -341,23 +357,43 @@ void RioGame::start_minigame(MinigameType type) {
     audio_.play_sfx(SfxType::UiConfirm);
 }
 
-void RioGame::spawn_fruit() {
-    float r_max = (!arenas_.empty() ? arenas_[selected_arena_].play_radius - 0.5f : 4.2f);
+void RioGame::spawn_fruit(bool center_ring) {
+    float r_max = (!arenas_.empty() ? arenas_[selected_arena_].play_radius - 0.65f : 3.9f);
     float floor_y = (!arenas_.empty() ? arenas_[selected_arena_].floor_y : 0.02f);
-    float ang = rand01() * 6.2831853f;
-    float dist = std::sqrt(rand01()) * r_max;
+
+    // Garante separacao minima de 1.35m entre frutas para nunca acumular 4 frutas no mesmo canto!
+    float fx = 0.0f, fz = 0.0f;
+    for (int tries = 0; tries < 14; ++tries) {
+        float ang = rand01() * 6.2831853f;
+        float dist = center_ring
+            ? (0.75f + rand01() * 1.95f)
+            : (0.45f + std::sqrt(rand01()) * (r_max - 0.45f));
+        fx = std::cos(ang) * dist;
+        fz = std::sin(ang) * dist;
+        bool ok = true;
+        for (const auto& ex : fruits_) {
+            if (!ex.active) continue;
+            float dx = ex.pos.x - fx, dz = ex.pos.z - fz;
+            if (dx * dx + dz * dz < 1.35f * 1.35f) { ok = false; break; }
+        }
+        if (ok) break;
+    }
+
+    int active_melons = 0;
+    for (const auto& ex : fruits_) if (ex.active && ex.kind == 5) active_melons++;
+
     Collectible c;
-    c.pos = {std::cos(ang) * dist, floor_y + 3.0f + rand01() * 2.2f, std::sin(ang) * dist};
+    c.pos = {fx, floor_y + 3.0f + rand01() * 2.2f, fz};
     c.vel = {0.0f, -1.8f, 0.0f};
     c.spin = rand01() * 6.28f;
     float roll = rand01();
     int ntypes = std::max(1, static_cast<int>(fruit_props_.size()));
-    if (roll > 0.88f) c.kind = std::min(5, ntypes - 1);      // Melancia inteira (+40 + turbo!)
-    else if (roll > 0.72f) c.kind = std::min(4, ntypes - 1); // Fatia de melancia (+25)
-    else if (roll > 0.54f) c.kind = std::min(3, ntypes - 1); // Tomate (+20)
-    else if (roll > 0.36f) c.kind = std::min(2, ntypes - 1); // Laranja (+15)
-    else if (roll > 0.18f) c.kind = std::min(1, ntypes - 1); // Banana (+15)
-    else c.kind = 0;                                         // Maca (+10)
+    if (roll > 0.90f && active_melons < 1) c.kind = std::min(5, ntypes - 1);  // Melancia inteira (max 1 por vez!)
+    else if (roll > 0.74f) c.kind = std::min(4, ntypes - 1);                 // Fatia de melancia (+25)
+    else if (roll > 0.56f) c.kind = std::min(3, ntypes - 1);                 // Tomate (+20)
+    else if (roll > 0.37f) c.kind = std::min(2, ntypes - 1);                 // Laranja (+15)
+    else if (roll > 0.18f) c.kind = std::min(1, ntypes - 1);                 // Banana (+15)
+    else c.kind = 0;                                                         // Maca (+10)
     fruits_.push_back(c);
 }
 
@@ -436,9 +472,16 @@ void RioGame::update_setup(const FrameInput& in, float dt) {
 }
 
 void RioGame::compute_bot_input(BirdActor& bot, int idx, PlayerInput& out, float dt, bool crown_mode) {
+    // Pausa natural de largada e apos coletar fruta (bots divertidos e venciveis!)
+    if (bot.bot_pause > 0.0f) {
+        bot.bot_pause = std::max(0.0f, bot.bot_pause - dt);
+        return;
+    }
+
     bot.ai_think -= dt;
     if (bot.ai_think <= 0.0f) {
-        bot.ai_think = 0.20f + rand01() * 0.25f;
+        // Reacao humana (~0.55s a 1.10s) em vez de robo instantaneo
+        bot.ai_think = 0.55f + rand01() * 0.55f;
         if (crown_mode) {
             if (crown_holder_ == idx) {
                 Vec3 flee{0.0f, 0.0f, 0.0f};
@@ -448,22 +491,24 @@ void RioGame::compute_bot_input(BirdActor& bot, int idx, PlayerInput& out, float
                     float len = std::sqrt(d.x * d.x + d.z * d.z) + 0.01f;
                     flee = flee + Vec3{d.x / (len * len), 0.0f, d.z / (len * len)};
                 }
-                bot.ai_target = bot.pos + Vec3{flee.x * 3.0f, 0.0f, flee.z * 3.0f};
+                bot.ai_target = bot.pos + Vec3{flee.x * 2.5f + (rand01() - 0.5f) * 1.4f, 0.0f,
+                                               flee.z * 2.5f + (rand01() - 0.5f) * 1.4f};
             } else if (crown_holder_ >= 0) {
-                bot.ai_target = actors_[crown_holder_].pos;
+                bot.ai_target = actors_[crown_holder_].pos + Vec3{(rand01() - 0.5f) * 0.9f, 0.0f, (rand01() - 0.5f) * 0.9f};
             } else {
                 bot.ai_target = crown_pos_;
             }
         } else {
             float best_val = -1e9f;
-            Vec3 best_p = {0.0f, bot.pos.y, 0.0f};
+            Vec3 best_p = {(rand01() - 0.5f) * 3.0f, bot.pos.y, (rand01() - 0.5f) * 3.0f};
             for (const auto& f : fruits_) {
                 if (!f.active) continue;
                 float dx = f.pos.x - bot.pos.x;
                 float dz = f.pos.z - bot.pos.z;
                 float dist = std::sqrt(dx * dx + dz * dz);
                 float pts = (f.kind < static_cast<int>(fruit_props_.size())) ? fruit_props_[f.kind].points : 10.0f;
-                float val = pts - dist * 2.5f;
+                // Ruido casual de escolha para os bots nao calcularem a rota perfeita como supercomputadores!
+                float val = pts * 0.7f - dist * 3.2f + (rand01() - 0.5f) * 16.0f;
                 if (val > best_val) {
                     best_val = val;
                     best_p = f.pos;
@@ -476,60 +521,71 @@ void RioGame::compute_bot_input(BirdActor& bot, int idx, PlayerInput& out, float
     float dx = bot.ai_target.x - bot.pos.x;
     float dz = bot.ai_target.z - bot.pos.z;
     float dist = std::sqrt(dx * dx + dz * dz);
-    if (dist > 0.25f) {
+    if (dist > 0.35f) {
         out.move_x = dx / dist;
         out.move_y = -dz / dist;
     }
-    if (bot.grounded && dist < 2.0f && bot.ai_target.y > bot.pos.y + 0.55f) {
+    if (bot.grounded && dist < 1.6f && bot.ai_target.y > bot.pos.y + 0.70f && rand01() < 0.20f) {
         out.jump_pressed = true;
     }
-    if (!bot.grounded && bot.vel.y < 0.0f) {
+    if (!bot.grounded && bot.vel.y < -0.5f) {
         out.jump_held = true;
     }
-    if (bot.dash_cooldown <= 0.0f && dist > 1.4f && dist < 3.5f && rand01() < 0.04f) {
+    if (bot.dash_cooldown <= 0.0f && dist > 1.8f && dist < 3.4f && rand01() < 0.010f) {
         out.dash_pressed = true;
     }
 }
 
-void RioGame::step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt, float radius, float floor_y) {
+void RioGame::step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt, float radius, float floor_y, bool crown_carrier) {
     if (a.dash_cooldown > 0.0f) a.dash_cooldown -= dt;
     if (a.dash_timer > 0.0f) a.dash_timer -= dt;
     if (a.stun_timer > 0.0f) a.stun_timer -= dt;
     if (a.speed_boost > 0.0f) a.speed_boost -= dt;
+    if (a.flap_sfx_cd > 0.0f) a.flap_sfx_cd -= dt;
     if (a.flap_anim > 0.0f) a.flap_anim = std::max(0.0f, a.flap_anim - dt * 2.5f);
     if (a.combo_timer > 0.0f) {
         a.combo_timer -= dt;
         if (a.combo_timer <= 0.0f) a.combo = 0;
     }
 
+    const bool was_grounded = a.grounded;
+
     float mx = pin.move_x;
     float mz = -pin.move_y;
     float mag = std::sqrt(mx * mx + mz * mz);
     if (mag > 1.0f) { mx /= mag; mz /= mag; mag = 1.0f; }
 
-    float max_speed = 4.9f + (a.speed_boost > 0.0f ? 2.1f : 0.0f);
+    // Balanceamento real: humanos ageis (5.6 m/s) e bots com personalidades distintas e justas (3.25..3.80 m/s)!
+    static const float kBotSpeeds[4] = {3.60f, 3.55f, 3.25f, 3.80f};
+    float base_speed = a.is_human ? 5.60f : kBotSpeeds[a.player_slot & 3];
+    if (crown_carrier && !a.is_human) base_speed *= 0.86f;
+    float max_speed = base_speed + (a.speed_boost > 0.0f ? (a.is_human ? 2.2f : 1.1f) : 0.0f);
+
     if (a.stun_timer <= 0.0f) {
         if (pin.dash_pressed && a.dash_cooldown <= 0.0f) {
             a.dash_timer = 0.22f;
-            a.dash_cooldown = 1.05f;
+            a.dash_cooldown = a.is_human ? 0.80f : 2.80f;
             a.flap_anim = 1.0f;
+            a.squash = 0.45f;
+            float dash_vel = a.is_human ? 11.8f : 8.4f;
             float dir_x = (mag > 0.15f) ? mx : std::sin(a.yaw);
             float dir_z = (mag > 0.15f) ? mz : std::cos(a.yaw);
-            a.vel.x = dir_x * 11.2f;
-            a.vel.z = dir_z * 11.2f;
+            a.vel.x = dir_x * dash_vel;
+            a.vel.z = dir_z * dash_vel;
             if (a.is_human) audio_.play_sfx(SfxType::Dash);
         }
 
         if (a.dash_timer <= 0.0f) {
-            float accel = a.grounded ? 18.0f : 9.0f;
+            float accel = a.grounded ? (a.is_human ? 20.0f : 12.0f) : 9.5f;
             a.vel.x += (mx * max_speed - a.vel.x) * std::min(1.0f, accel * dt);
             a.vel.z += (mz * max_speed - a.vel.z) * std::min(1.0f, accel * dt);
         }
 
         if (pin.jump_pressed && a.grounded) {
-            a.vel.y = 6.2f;
+            a.vel.y = 6.35f;
             a.grounded = false;
             a.flap_anim = 1.0f;
+            a.squash = 0.72f;  // Estica suavemente na decolagem!
             if (a.is_human) audio_.play_sfx(SfxType::Jump);
         }
     } else {
@@ -538,6 +594,10 @@ void RioGame::step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt,
     }
 
     bool gliding = (!a.grounded && a.vel.y < 0.0f && pin.jump_held && a.stun_timer <= 0.0f);
+    if (gliding && a.is_human && a.flap_sfx_cd <= 0.0f) {
+        audio_.play_sfx(SfxType::Flap, 0.96f + rand01() * 0.10f);
+        a.flap_sfx_cd = 0.40f;
+    }
     float gravity = gliding ? 4.2f : 16.5f;
     a.vel.y -= gravity * dt;
     if (gliding && a.vel.y < -1.6f) a.vel.y = -1.6f;
@@ -550,6 +610,9 @@ void RioGame::step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt,
         a.pos.y = floor_y;
         a.vel.y = 0.0f;
         a.grounded = true;
+        if (!was_grounded) {
+            a.squash = -0.82f;  // Compressao elastica gostosa ao aterrissar!
+        }
     }
 
     // Limite retangular suave dentro da area livre da garagem / arena
@@ -557,6 +620,15 @@ void RioGame::step_actor_physics(BirdActor& a, const PlayerInput& pin, float dt,
     a.pos.z = std::clamp(a.pos.z, -radius * 0.88f, radius * 0.88f);
 
     float hspeed = std::sqrt(a.vel.x * a.vel.x + a.vel.z * a.vel.z);
+    if (a.grounded && hspeed > 0.25f) {
+        // Fase da passada proporcional a distancia percorrida (zero efeito moonwalk!)
+        a.walk_phase += hspeed * dt * 4.4f;
+    }
+    // Transicao suave 0..1 entre asas dobradas no chao e asas abertas voando (zero estalo!)
+    float air_target = a.grounded ? 0.0f : 1.0f;
+    a.air_blend += (air_target - a.air_blend) * std::min(1.0f, 10.0f * dt);
+    a.squash *= std::exp(-10.5f * dt);
+
     if (hspeed > 0.35f) {
         float target_yaw = std::atan2(a.vel.x, a.vel.z);
         float diff = wrap_angle(target_yaw - a.yaw);
@@ -597,7 +669,7 @@ void RioGame::update_arena_gameplay(const FrameInput& in, float dt, bool crown_m
         } else {
             compute_bot_input(actors_[i], i, pin, dt, crown_mode);
         }
-        step_actor_physics(actors_[i], pin, dt, radius, floor_y);
+        step_actor_physics(actors_[i], pin, dt, radius, floor_y, crown_mode && crown_holder_ == i);
     }
 
     // Colisao entre personagens + Dash
@@ -659,9 +731,9 @@ void RioGame::update_arena_gameplay(const FrameInput& in, float dt, bool crown_m
         }
     } else {
         fruit_spawn_timer_ -= dt;
-        if (fruit_spawn_timer_ <= 0.0f && fruits_.size() < 16) {
-            fruit_spawn_timer_ = 0.70f;
-            spawn_fruit();
+        if (fruit_spawn_timer_ <= 0.0f && fruits_.size() < 9) {
+            fruit_spawn_timer_ = 0.95f;
+            spawn_fruit(false);
         }
         for (auto& f : fruits_) {
             if (!f.active) continue;
@@ -681,17 +753,25 @@ void RioGame::update_arena_gameplay(const FrameInput& in, float dt, bool crown_m
             }
             for (int i = 0; i < 4; ++i) {
                 Vec3 d = actors_[i].pos - f.pos;
-                if (d.x * d.x + d.z * d.z < 0.76f * 0.76f && std::fabs(d.y) < 1.0f) {
+                float pick_r = actors_[i].is_human ? 0.90f : 0.56f;
+                if (d.x * d.x + d.z * d.z < pick_r * pick_r && std::fabs(d.y) < 1.05f) {
                     f.active = false;
                     actors_[i].combo++;
                     actors_[i].combo_timer = 3.0f;
                     float base_pts = (f.kind < static_cast<int>(fruit_props_.size())) ? fruit_props_[f.kind].points : 10.0f;
-                    float mult = 1.0f + std::min(1.0f, (actors_[i].combo - 1) * 0.15f);
+                    // Humanos recebem bonus completo de combo e turbo da melancia; bots pontuam sem combo infinito!
+                    float mult = actors_[i].is_human ? (1.0f + std::min(1.0f, (actors_[i].combo - 1) * 0.15f)) : 1.0f;
                     actors_[i].score += base_pts * mult;
-                    if (f.kind == 5) actors_[i].speed_boost = 4.0f;
                     if (actors_[i].is_human) {
+                        if (f.kind == 5) actors_[i].speed_boost = 4.0f;
                         audio_.play_sfx(f.kind >= 4 ? SfxType::PickupGold : SfxType::Pickup,
-                                        1.0f + std::min(0.6f, actors_[i].combo * 0.07f));
+                                        1.0f + std::min(0.45f, actors_[i].combo * 0.05f));
+                    } else {
+                        // Bots param de verdade para comemorar antes de buscar a proxima fruta!
+                        actors_[i].bot_pause = 0.85f;
+                        actors_[i].vel.x *= 0.15f;
+                        actors_[i].vel.z *= 0.15f;
+                        actors_[i].flap_anim = 0.55f;
                     }
                     break;
                 }
@@ -769,8 +849,8 @@ void RioGame::update_samba(const FrameInput& in, float dt) {
             samba_feedback_ = "ERROU!";
             samba_feedback_timer_ = 0.45f;
             for (int r = 1; r < 4; ++r) {
-                if (rand01() < (0.68f + r * 0.05f)) {
-                    actors_[r].score += 38.0f;
+                if (rand01() < (0.48f + r * 0.04f)) {
+                    actors_[r].score += 30.0f;
                     actors_[r].flap_anim = 0.8f;
                 }
             }
@@ -844,19 +924,25 @@ void RioGame::draw_actor_3d(
 
     AnimPoseParams ap{};
     ap.time = global_time_ + a.player_slot * 0.7f;
-    ap.move_speed = std::clamp(hspeed / 5.0f, 0.0f, 1.0f);
-    ap.airborne = a.grounded ? 0.0f : 1.0f;
+    ap.walk_phase = a.walk_phase;
+    ap.move_speed = std::clamp(hspeed / 5.2f, 0.0f, 1.0f);
+    ap.airborne = a.air_blend;
+    ap.vel_y = a.vel.y;
     ap.flap_boost = a.flap_anim;
+    ap.dash_blend = (a.dash_timer > 0.0f) ? 1.0f : 0.0f;
+    ap.squash = a.squash;
     ap.dance_energy = dance_energy;
     ap.turn_lean = a.turn_lean;
+    ap.showcase = false;
 
     std::array<Mat4, kMaxBones> bones{};
     renderer_.build_bird_bones(ca.mesh, ap, bones);
 
-    float min_y = ca.mesh.bbox_min[1];
+    // Usa a altura exata das garras (bone_centroids[95][1] ~ 0.0) em vez de bbox_min[1] (cauda de Blu/Jade!)
+    float foot_y = ca.mesh.bone_centroids[kMaxBones - 1][1];
     float char_scale = 1.45f;
     Mat4 model = Mat4::multiply(
-        Mat4::translate(a.pos.x, a.pos.y - min_y * char_scale, a.pos.z),
+        Mat4::translate(a.pos.x, a.pos.y - foot_y * char_scale, a.pos.z),
         Mat4::multiply(Mat4::rotate_y(a.yaw), Mat4::scale(char_scale))
     );
     Vec3 tint = (a.stun_timer > 0.0f && static_cast<int>(global_time_ * 20.0f) % 2 == 0)
@@ -1025,10 +1111,11 @@ void RioGame::render(int width, int height) {
     } else if (state_ == GameState::Title) {
         render_title_ui(width, height);
     } else {
-        // Fundo oficial azul confete / tropical 2D ATRAS do personagem 3D vivo!
+        // Fundo oficial 2D ATRAS do personagem 3D vivo:
+        // Setup usa o Mapa Oficial Dobrado do Rio (0x40100078 blk028); Galeria/Podio usam confete azul festivo!
         ui_.begin(width, height);
-        if (state_ == GameState::Gallery) {
-            draw_bg_confetti(width, height);
+        if (state_ == GameState::Setup && tex_map_rio_.id) {
+            ui_.draw_texture(tex_map_rio_.id, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
         } else {
             draw_bg_confetti(width, height);
         }
@@ -1050,24 +1137,27 @@ void RioGame::render(int width, int height) {
         float yaw = (state_ == GameState::Gallery) ? gal_yaw_ : (0.35f + global_time_ * 0.55f);
         float pitch = (state_ == GameState::Gallery) ? gal_pitch_ : 0.10f;
         float dist = (state_ == GameState::Gallery) ? gal_dist_ : 2.15f;
-        float x_shift = (state_ == GameState::Setup) ? -0.58f : ((state_ == GameState::Results) ? -0.55f : 0.0f);
+        float x_shift = (state_ == GameState::Setup) ? -0.60f : ((state_ == GameState::Results) ? -0.55f : 0.0f);
+        float y_look = (state_ == GameState::Setup) ? 0.14f : 0.02f;
 
         Vec3 cam_pos{
             dist * std::cos(pitch) * std::sin(yaw) + x_shift,
-            dist * std::sin(pitch) + 0.04f,
+            dist * std::sin(pitch) + y_look + 0.04f,
             dist * std::cos(pitch) * std::cos(yaw)
         };
-        Mat4 view = Mat4::look_at(cam_pos, {x_shift, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+        Mat4 view = Mat4::look_at(cam_pos, {x_shift, y_look, 0.0f}, {0.0f, 1.0f, 0.0f});
 
         float cx = 0.5f * (ca.mesh.bbox_min[0] + ca.mesh.bbox_max[0]);
-        float cy = 0.5f * (ca.mesh.bbox_min[1] + ca.mesh.bbox_max[1]);
+        float foot_y = ca.mesh.bone_centroids[kMaxBones - 1][1];
+        float cy = 0.5f * (foot_y + ca.mesh.bbox_max[1]);
         float cz = 0.5f * (ca.mesh.bbox_min[2] + ca.mesh.bbox_max[2]);
-        renderer_.draw_shadow_blob(view, proj, {0.0f, ca.mesh.bbox_min[1] - cy - 0.02f, 0.0f}, 0.48f, 0.35f);
+        renderer_.draw_shadow_blob(view, proj, {0.0f, foot_y - cy - 0.01f, 0.0f}, 0.28f, 0.24f);
 
         AnimPoseParams ap{};
         ap.time = global_time_;
-        ap.dance_energy = (state_ == GameState::Results) ? 1.0f : (gallery_anim_ ? 0.38f : 0.0f);
-        ap.airborne = (state_ == GameState::Results) ? 0.35f : 0.0f;
+        ap.showcase = true;
+        ap.dance_energy = (state_ == GameState::Results) ? 0.90f : (gallery_anim_ ? 0.28f : 0.0f);
+        ap.airborne = (state_ == GameState::Results) ? 0.30f : 0.0f;
         std::array<Mat4, kMaxBones> bones{};
         if (state_ == GameState::Gallery && !gallery_anim_) {
             for (auto& m : bones) m = Mat4::identity();
@@ -1088,61 +1178,69 @@ void RioGame::render_title_ui(int width, int height) {
     ui_.begin(width, height);
     float w = static_cast<float>(width);
     float h = static_cast<float>(height);
+    float sx = w / 1280.0f;
+    float sy = h / 720.0f;
 
-    // 1. Fundo floral amarelo oficial do Rio (Xbox 360)
-    draw_bg_floral(width, height);
-
-    // 2. Painel azul tropical translucido (oficial 0x4010006D blk009) enquadrando o menu esquerdo
-    if (tex_monkey_panel_.id) {
-        ui_.draw_texture(tex_monkey_panel_.id, 38.0f, 190.0f, 496.0f, h - 222.0f, {1.0f, 1.0f, 1.0f, 0.94f});
+    // 1. Fundo OFICIAL do Menu Principal de Rio (Xbox 360): Pao de Acucar + moldura floral dourada!
+    if (tex_bg_skyline_.id) {
+        ui_.draw_texture(tex_bg_skyline_.id, 0.0f, 0.0f, w, h);
+    } else {
+        draw_bg_floral(width, height);
     }
 
-    // 3. Logo Oficial HD "Rio" (0x40100078 blk083) no topo esquerdo
-    float logo_bob = std::sin(global_time_ * 2.4f) * 4.0f;
-    if (tex_logo_rio_.id) {
-        ui_.draw_texture(tex_logo_rio_.id, 84.0f, 10.0f + logo_bob, 404.0f, 202.0f);
-    }
-
-    // 4. Artes HD oficiais de Blu, Jade e Nico voando a direita (estilo capa/menu oficial!)
+    // 2. Elenco oficial HD voando livremente sobre a Baia de Guanabara e Pao de Acucar (direita limpa!)
     if (!chars_.empty() && chars_[0].art_hd.id) {
-        float b_bob = std::sin(global_time_ * 2.8f) * 10.0f;
-        ui_.draw_texture(chars_[0].art_hd.id, w - 710.0f, 24.0f + b_bob, 670.0f, 335.0f);
+        float b_bob = std::sin(global_time_ * 2.6f) * 10.0f * sy;
+        ui_.draw_texture(chars_[0].art_hd.id, w - 688.0f * sx, 48.0f * sy + b_bob, 646.0f * sx, 323.0f * sy);
     }
     if (chars_.size() > 1 && chars_[1].art_hd.id) {
-        float j_bob = std::cos(global_time_ * 2.5f) * 8.0f;
-        ui_.draw_texture(chars_[1].art_hd.id, w - 410.0f, 270.0f + j_bob, 370.0f, 370.0f);
+        float j_bob = std::cos(global_time_ * 2.4f) * 9.0f * sy;
+        ui_.draw_texture(chars_[1].art_hd.id, w - 404.0f * sx, 272.0f * sy + j_bob, 368.0f * sx, 368.0f * sy);
     }
     if (chars_.size() > 4 && chars_[4].art_hd.id) {
-        float n_bob = std::sin(global_time_ * 3.4f + 1.2f) * 7.0f;
-        ui_.draw_texture(chars_[4].art_hd.id, w - 700.0f, 320.0f + n_bob, 230.0f, 230.0f);
+        float n_bob = std::sin(global_time_ * 3.3f + 1.1f) * 7.0f * sy;
+        ui_.draw_texture(chars_[4].art_hd.id, w - 706.0f * sx, 326.0f * sy + n_bob, 218.0f * sx, 218.0f * sy);
+    }
+    if (chars_.size() > 5 && chars_[5].art_hd.id) {
+        float p_bob = std::cos(global_time_ * 3.1f + 0.6f) * 6.0f * sy;
+        ui_.draw_texture(chars_[5].art_hd.id, w - 534.0f * sx, 444.0f * sy + p_bob, 184.0f * sx, 184.0f * sy);
     }
 
-    // 5. Miniatura oficial Xbox 360 da fase correspondente ao item focado (canto inferior direito)
-    int thumb_idx = (title_cursor_ == 3) ? 2 : ((title_cursor_ == 2) ? 1 : 0);
-    if (tex_thumbs_[thumb_idx].id) {
-        ui_.draw_texture(tex_thumbs_[thumb_idx].id, w - 392.0f, h - 228.0f, 356.0f, 200.0f);
+    // 3. Pergaminho azul oficial com silhueta da arara Blu e aba verde (0x40100078 blk040, u=0..0.762)!
+    if (tex_scroll_macaw_.id) {
+        ui_.draw_texture_uv(tex_scroll_macaw_.id, 14.0f * sx, 8.0f * sy, 536.0f * sx, h - 16.0f * sy,
+                            0.00f, 0.00f, 0.762f, 1.00f);
+    } else if (tex_monkey_panel_.id) {
+        ui_.draw_texture(tex_monkey_panel_.id, 38.0f * sx, 180.0f * sy, 480.0f * sx, h - 210.0f * sy, {1, 1, 1, 0.94f});
     }
 
-    // 6. 6 Botoes oficiais desenhados a mao (verde/azul) com fonte cartoon oficial!
+    // 4. Logo Oficial HD "Rio" (0x40100078 blk083) no topo do pergaminho azul
+    float logo_bob = std::sin(global_time_ * 2.4f) * 4.0f * sy;
+    if (tex_logo_rio_.id) {
+        ui_.draw_texture(tex_logo_rio_.id, 84.0f * sx, 14.0f * sy + logo_bob, 376.0f * sx, 188.0f * sy);
+    }
+
+    // 5. 6 Botoes oficiais desenhados a mao (verde/azul) com pena animada e fonte cartoon oficial!
     const char* items[6] = {
-        "JOGAR FESTA",
+        "MODO FESTA",
         "CHUVA DE FRUTAS",
         "REI DO CARNAVAL",
         "SAMBA RITMO",
         "GALERIA 3D",
         "SAIR"
     };
-    float bx = 86.0f;
-    float by = 228.0f;
-    float bw = 400.0f;
-    float bh = 62.0f;
+    float bx = 86.0f * sx;
+    float by = 212.0f * sy;
+    float bw = 374.0f * sx;
+    float bh = 58.0f * sy;
     for (int i = 0; i < 6; ++i) {
-        draw_rio_button(bx, by + i * 70.0f, bw, bh, i == title_cursor_, items[i], 25.0f);
+        draw_rio_button(bx, by + i * 68.0f * sy, bw, bh, i == title_cursor_, items[i], 24.0f * sy);
     }
 
-    // Dica discreta na base com fonte oficial
-    ui_.draw_text_px(58.0f, h - 38.0f, 20.0f, {1.0f, 0.98f, 0.85f, 1.0f}, kOutlineWarm,
-                     "SETAS MOVER   ENTER CONFIRMAR");
+    // 6. Dica de controle limpa encaixada na moldura dourada inferior direita
+    ui_.draw_text_centered_px(w - 360.0f * sx, h - 42.0f * sy, 21.0f * sy,
+                              {1.0f, 0.99f, 0.88f, 1.0f}, kOutlineWarm,
+                              "SETAS MOVER   ENTER CONFIRMAR");
     ui_.end();
 }
 
@@ -1150,13 +1248,19 @@ void RioGame::render_setup_ui(int width, int height) {
     ui_.begin(width, height);
     float w = static_cast<float>(width);
     float h = static_cast<float>(height);
+    float sx = w / 1280.0f;
+    float sy = h / 720.0f;
 
-    // Painel azul tropical oficial a esquerda
-    if (tex_monkey_panel_.id) {
-        ui_.draw_texture(tex_monkey_panel_.id, 38.0f, 34.0f, 610.0f, h - 68.0f, {1.0f, 1.0f, 1.0f, 0.95f});
+    // Pergaminho azul oficial da arara a esquerda (cobre a caixa esquerda do mapa e deixa Logo + 3D livres a direita!)
+    if (tex_scroll_macaw_.id) {
+        ui_.draw_texture_uv(tex_scroll_macaw_.id, 24.0f * sx, 8.0f * sy, 660.0f * sx, h - 16.0f * sy,
+                            0.00f, 0.00f, 0.762f, 1.00f);
+    } else if (tex_monkey_panel_.id) {
+        ui_.draw_texture(tex_monkey_panel_.id, 38.0f * sx, 34.0f * sy, 580.0f * sx, h - 68.0f * sy, {1, 1, 1, 0.95f});
     }
 
-    ui_.draw_text_centered_px(343.0f, 64.0f, 38.0f, {1.0f, 0.92f, 0.22f, 1.0f}, kOutlineDark, "MODO FESTA");
+    ui_.draw_text_centered_px(336.0f * sx, 46.0f * sy, 38.0f * sy,
+                              {1.0f, 0.94f, 0.24f, 1.0f}, kOutlineDark, "MODO FESTA");
 
     std::string vals[5] = {
         "PERSONAGEM: " + (chars_.empty() ? std::string("-") : chars_[selected_char_].name),
@@ -1166,21 +1270,25 @@ void RioGame::render_setup_ui(int width, int height) {
         "COMECAR PARTIDA!"
     };
 
-    float ry = 136.0f;
+    float ry = 122.0f * sy;
     for (int i = 0; i < 5; ++i) {
-        draw_rio_button(78.0f, ry, 526.0f, 70.0f, i == setup_row_, vals[i], i == 4 ? 29.0f : 23.0f);
-        ry += 88.0f;
+        draw_rio_button(108.0f * sx, ry, 456.0f * sx, 68.0f * sy, i == setup_row_, vals[i],
+                        (i == 4 ? 27.0f : 21.0f) * sy);
+        ry += 84.0f * sy;
     }
 
-    // Miniatura oficial da fase selecionada no canto inferior direito
-    int tidx = (active_minigame_ == MinigameType::Samba) ? 2 : (selected_arena_ % 3);
-    if (tex_thumbs_[tidx].id) {
-        ui_.draw_texture(tex_thumbs_[tidx].id, w - 344.0f, h - 208.0f, 308.0f, 174.0f);
+    // Emblema 3D transparente oficial da fase escolhida no canto inferior direito (Luiz Autos / Barraca / Carnaval!)
+    int icon_idx = (active_minigame_ == MinigameType::Samba) ? 2 : (selected_arena_ % 3);
+    if (tex_stage_icons_[icon_idx].id) {
+        float ibob = std::sin(global_time_ * 2.8f) * 5.0f * sy;
+        ui_.draw_texture(tex_stage_icons_[icon_idx].id, w - 216.0f * sx, h - 212.0f * sy + ibob, 184.0f * sx, 184.0f * sy);
     }
 
-    ui_.draw_text_centered_px(343.0f, h - 98.0f, 18.0f, {1.0f, 1.0f, 1.0f, 1.0f}, kOutlineDark,
+    ui_.draw_text_centered_px(336.0f * sx, h - 98.0f * sy, 17.0f * sy,
+                              {1.0f, 1.0f, 1.0f, 1.0f}, kOutlineDark,
                               "WASD CORRER   ESPACO PULAR   SHIFT DASH");
-    ui_.draw_text_centered_px(343.0f, h - 70.0f, 18.0f, {1.0f, 0.95f, 0.65f, 1.0f}, kOutlineDark,
+    ui_.draw_text_centered_px(336.0f * sx, h - 68.0f * sy, 17.0f * sy,
+                              {1.0f, 0.96f, 0.68f, 1.0f}, kOutlineDark,
                               "SETAS TROCAR   ENTER JOGAR   ESC VOLTAR");
     ui_.end();
 }

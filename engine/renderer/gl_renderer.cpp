@@ -484,61 +484,168 @@ void GlRenderer::build_bird_bones(
     const AnimPoseParams& anim,
     std::array<Mat4, kMaxBones>& out_bones
 ) const {
-    float cx = 0.5f * (mesh.bbox_min[0] + mesh.bbox_max[0]);
-    float min_y = mesh.bbox_min[1];
-    float h = std::max(0.25f, mesh.bbox_max[1] - mesh.bbox_min[1]);
-    float half_w = std::max(0.15f, 0.5f * (mesh.bbox_max[0] - mesh.bbox_min[0]));
+    for (auto& m : out_bones) m = Mat4::identity();
 
-    float wing_freq = 4.2f + anim.move_speed * 6.5f + anim.airborne * 11.0f + anim.flap_boost * 8.0f + anim.dance_energy * 5.0f;
-    float wing_amp = 0.14f + anim.move_speed * 0.22f + anim.airborne * 0.55f + anim.flap_boost * 0.35f + anim.dance_energy * 0.28f;
-    float flap = std::sin(anim.time * wing_freq) * wing_amp;
+    // Pivôs exatos dos 16 ossos gravados em RMDL v2 pelo exportador V4
+    auto piv = [&](int idx) -> Vec3 {
+        return {mesh.bone_centroids[idx][0], mesh.bone_centroids[idx][1], mesh.bone_centroids[idx][2]};
+    };
+    const bool has_wings = (mesh.bone_centroids[kMaxBones - 1][0] > 0.5f);
+    const bool has_long_tail = (mesh.bone_centroids[kMaxBones - 1][2] > 0.5f);
+    const float h = std::max(0.25f, mesh.bbox_max[1] - mesh.bbox_min[1]);
 
-    float run_cycle = std::sin(anim.time * 14.0f) * anim.move_speed * (1.0f - anim.airborne * 0.8f);
-    float tail_wag = std::sin(anim.time * (5.5f + anim.dance_energy * 6.0f)) * (0.12f + anim.move_speed * 0.14f + anim.dance_energy * 0.22f);
-    float head_nod = std::sin(anim.time * (3.2f + anim.dance_energy * 8.0f)) * (0.05f + anim.dance_energy * 0.18f);
-    float head_yaw = std::sin(anim.time * 2.1f) * 0.08f + anim.turn_lean * 0.25f;
+    const float spd = std::clamp(anim.move_speed, 0.0f, 1.0f);
+    const float air = std::clamp(anim.airborne, 0.0f, 1.0f);
+    const float ground = 1.0f - air;
+    const float dash = std::clamp(anim.dash_blend, 0.0f, 1.0f);
+    const float dance = std::clamp(anim.dance_energy, 0.0f, 1.0f);
 
-    float shoulder_y = min_y + h * 0.58f;
-    float hip_y = min_y + h * 0.26f;
-    float neck_y = min_y + h * 0.72f;
-    float shoulder_x = std::min(0.11f, half_w * 0.25f);
+    // 1. Raiz / Pelvis (bone 0): pulo elastico, corrida saltitante, inclinacao de curva e squash/stretch!
+    float stride_sin = std::sin(anim.walk_phase);
+    float stride_cos = std::cos(anim.walk_phase);
+    float run_bob = std::fabs(stride_sin) * 0.042f * spd * ground;
+    float idle_breath = std::sin(anim.time * 2.8f) * 0.008f * (1.0f - spd);
+    float dance_bob = std::fabs(std::sin(anim.time * 6.5f)) * 0.045f * dance;
 
-    float bob_y = std::fabs(run_cycle) * 0.035f + std::sin(anim.time * 7.5f) * anim.dance_energy * 0.03f;
-    Mat4 root_tf = Mat4::multiply(
-        Mat4::translate(0.0f, bob_y, 0.0f),
-        Mat4::rotate_z(-anim.turn_lean * 0.18f)
+    float root_pitch = spd * ground * 0.18f + dash * 0.34f - std::clamp(anim.vel_y * 0.04f, -0.22f, 0.25f) * air;
+    float root_roll = -anim.turn_lean * 0.20f + stride_sin * 0.075f * spd * ground + std::sin(anim.time * 6.5f) * 0.12f * dance;
+    float sy = 1.0f + anim.squash * 0.16f;
+    float sxz = 1.0f - anim.squash * 0.08f;
+
+    Vec3 p_pelvis = piv(0);
+    Mat4 m_pelvis = Mat4::multiply(
+        Mat4::translate(0.0f, run_bob + idle_breath + dance_bob, 0.0f),
+        rotate_around_pivot(
+            p_pelvis,
+            Mat4::multiply(
+                Mat4::rotate_x(root_pitch),
+                Mat4::multiply(Mat4::rotate_z(root_roll), Mat4::scale3(sxz, sy, sxz))
+            )
+        )
     );
+    out_bones[0] = m_pelvis;
 
-    for (int i = 0; i < kMaxBones; ++i) {
-        float bx = mesh.bone_centroids[i][0];
-        float by = mesh.bone_centroids[i][1];
-        float bz = mesh.bone_centroids[i][2];
-        float rel_x = bx - cx;
-        float rel_y = (by - min_y) / h;
+    // 2. Peito / Coluna (bone 1, filho de Pelvis 0)
+    float chest_pitch = std::sin(anim.time * 2.8f) * 0.03f + spd * ground * 0.08f + std::sin(anim.time * 13.0f) * 0.06f * dance;
+    float chest_yaw = -stride_sin * 0.10f * spd * ground + std::sin(anim.time * 6.5f) * 0.16f * dance;
+    Mat4 m_chest = Mat4::multiply(
+        m_pelvis,
+        rotate_around_pivot(piv(1), Mat4::multiply(Mat4::rotate_y(chest_yaw), Mat4::rotate_x(chest_pitch)))
+    );
+    out_bones[1] = m_chest;
 
-        Mat4 local = Mat4::identity();
+    // 3. Pescoco (bone 2 -> filho de Chest 1) e Cabeca/Bico (bone 3 -> filho de Neck 2)
+    float head_nod = -root_pitch * 0.45f + std::sin(anim.walk_phase * 2.0f) * 0.07f * spd * ground
+                     + std::sin(anim.time * 7.5f) * 0.15f * dance + std::sin(anim.time * 2.3f) * 0.04f;
+    float head_yaw = anim.turn_lean * 0.30f + std::sin(anim.time * 1.9f) * 0.11f * (1.0f - spd * 0.6f);
+    Mat4 m_neck = Mat4::multiply(
+        m_chest,
+        rotate_around_pivot(piv(2), Mat4::multiply(Mat4::rotate_y(head_yaw * 0.45f), Mat4::rotate_x(head_nod * 0.45f)))
+    );
+    Mat4 m_head = Mat4::multiply(
+        m_neck,
+        rotate_around_pivot(piv(3), Mat4::multiply(Mat4::rotate_y(head_yaw * 0.55f), Mat4::rotate_x(head_nod * 0.55f)))
+    );
+    out_bones[2] = m_neck;
+    out_bones[3] = m_head;
 
-        if (i == kMaxBones - 1 || (rel_y > 0.74f && std::fabs(rel_x) < shoulder_x * 1.4f)) {
-            Vec3 neck_piv{cx, neck_y, 0.02f};
-            Mat4 r = Mat4::multiply(Mat4::rotate_y(head_yaw), Mat4::rotate_x(head_nod));
-            local = rotate_around_pivot(neck_piv, r);
-        } else if (std::fabs(rel_x) > shoulder_x && rel_y > 0.36f && half_w > 0.28f) {
-            float sign = rel_x > 0.0f ? 1.0f : -1.0f;
-            float dist_ratio = std::clamp((std::fabs(rel_x) - shoulder_x) / std::max(0.12f, half_w - shoulder_x), 0.15f, 1.0f);
-            Vec3 sh_piv{cx + sign * shoulder_x, shoulder_y, 0.0f};
-            float ang_z = sign * (flap * (0.65f + 0.55f * dist_ratio) - 0.10f * (1.0f - anim.airborne));
-            local = rotate_around_pivot(sh_piv, Mat4::rotate_z(ang_z));
-        } else if (rel_y < 0.34f && bz > -0.10f) {
-            float leg_sign = rel_x >= 0.0f ? 1.0f : -1.0f;
-            Vec3 hip_piv{cx + leg_sign * 0.05f, hip_y, 0.0f};
-            local = rotate_around_pivot(hip_piv, Mat4::rotate_x(run_cycle * leg_sign * 0.55f));
-        } else if (bz < -0.12f && rel_y < 0.45f) {
-            Vec3 tail_piv{cx, hip_y, -0.06f};
-            local = rotate_around_pivot(tail_piv, Mat4::rotate_x(tail_wag));
+    // 4. Cauda Base (bone 4 -> filho de Pelvis 0) e Ponta (bone 5 -> filho de TailBase 4)
+    // Para araras de cauda longa (Blu/Jade), ergue a cauda suavemente acima do piso (+rotate_x ergue -Z)!
+    float tail_lift = has_long_tail ? (0.58f * ground + 0.34f * air) : 0.0f;
+    float tail_pitch = tail_lift + std::sin(anim.time * 4.5f) * 0.07f + stride_cos * 0.11f * spd * ground + air * 0.14f;
+    float tail_yaw = stride_sin * 0.16f * spd * ground + std::sin(anim.time * 6.5f) * 0.22f * dance;
+    Mat4 m_tail0 = Mat4::multiply(
+        m_pelvis,
+        rotate_around_pivot(piv(4), Mat4::multiply(Mat4::rotate_y(tail_yaw * 0.5f), Mat4::rotate_x(tail_pitch)))
+    );
+    Mat4 m_tail1 = Mat4::multiply(
+        m_tail0,
+        rotate_around_pivot(piv(5), Mat4::multiply(Mat4::rotate_y(tail_yaw * 0.6f), Mat4::rotate_x((tail_pitch - tail_lift) * 0.7f + (has_long_tail ? 0.12f * ground : 0.0f))))
+    );
+    out_bones[4] = m_tail0;
+    out_bones[5] = m_tail1;
+
+    // 5. Asas articuladas em 3 segmentos (Shoulder -> Elbow -> WingTip) com dobra elegante no chao!
+    if (has_wings) {
+        // No chao: asas dobradas PARA TRAS ao longo dos flancos (sem arrastar no chao e sem T-pose!)
+        // No ar / pulo / planar / showcase: asas abrem suavemente e batem com defasagem realista nas pontas!
+        float open_amt = anim.showcase ? 0.76f : std::clamp(air * 1.15f + anim.flap_boost * 0.70f + dance * 0.36f + spd * 0.14f, 0.0f, 1.0f);
+        float fold_amt = 1.0f - open_amt;
+
+        float flap_freq = 5.5f + air * 10.5f + anim.flap_boost * 6.0f + dance * 4.5f;
+        float flap_amp = (0.06f + spd * 0.12f) * ground + (0.46f + anim.flap_boost * 0.26f) * air + dance * 0.22f;
+        if (anim.showcase) {
+            flap_freq = 3.6f;
+            flap_amp = 0.18f;
         }
+        bool gliding_pose = (air > 0.5f && anim.vel_y < -0.6f && anim.flap_boost < 0.2f);
+        if (gliding_pose) flap_amp *= 0.45f;
 
-        out_bones[i] = Mat4::multiply(root_tf, local);
+        float ph = anim.time * flap_freq;
+        float sh_flap  = std::sin(ph) * flap_amp;
+        float el_flap  = std::sin(ph - 0.65f) * flap_amp * 0.62f;
+        float tip_flap = std::sin(ph - 1.25f) * flap_amp * 0.42f;
+
+        // Para L (+X): sweep_y positivo recolhe a asa para tras (-Z) rente ao corpo; fold_z suave (-0.34) evita arrastar no chao!
+        for (int side = 0; side < 2; ++side) {
+            float s = (side == 0) ? 1.0f : -1.0f;  // +1 = Esq (+X), -1 = Dir (-X)
+            int b_sh  = (side == 0) ? 6 : 9;
+            int b_el  = (side == 0) ? 7 : 10;
+            int b_tip = (side == 0) ? 8 : 11;
+
+            float sh_z = s * (-0.34f * fold_amt + sh_flap + (gliding_pose ? 0.14f : 0.0f));
+            float sh_y = s * ( 1.06f * fold_amt + dash * 0.65f - 0.06f * open_amt);
+            float sh_x = 0.08f * fold_amt;
+
+            float el_z = s * ( 0.20f * fold_amt + el_flap);
+            float el_y = s * ( 0.18f * fold_amt + dash * 0.22f);
+
+            float tip_z = s * ( 0.10f * fold_amt + tip_flap);
+            float tip_y = s * ( 0.08f * fold_amt);
+
+            Mat4 m_sh = Mat4::multiply(
+                m_chest,
+                rotate_around_pivot(piv(b_sh), Mat4::multiply(Mat4::rotate_y(sh_y), Mat4::multiply(Mat4::rotate_z(sh_z), Mat4::rotate_x(sh_x))))
+            );
+            Mat4 m_el = Mat4::multiply(
+                m_sh,
+                rotate_around_pivot(piv(b_el), Mat4::multiply(Mat4::rotate_y(el_y), Mat4::rotate_z(el_z)))
+            );
+            Mat4 m_tip = Mat4::multiply(
+                m_el,
+                rotate_around_pivot(piv(b_tip), Mat4::multiply(Mat4::rotate_y(tip_y), Mat4::rotate_z(tip_z)))
+            );
+            out_bones[b_sh]  = m_sh;
+            out_bones[b_el]  = m_el;
+            out_bones[b_tip] = m_tip;
+        }
     }
+
+    // 6. Pernas articuladas (Hip -> Knee/Foot) com passada natural no chao e recolhimento no ar!
+    // Em coordenadas +Y cima / +Z frente: rotate_x negativo avanca o pe (+Z), positivo dobra para tras (-Z).
+    for (int side = 0; side < 2; ++side) {
+        int b_hip  = (side == 0) ? 12 : 14;
+        int b_knee = (side == 0) ? 13 : 15;
+        float leg_ph = anim.walk_phase + (side == 1 ? 3.14159265f : 0.0f);
+        float swing = std::sin(leg_ph);
+        float lift = std::max(0.0f, std::cos(leg_ph));  // levanta o joelho apenas quando o pe avanca!
+
+        float hip_x_ground  = -swing * 0.58f * spd - 0.14f * lift * spd;
+        float knee_x_ground =  lift * 0.72f * spd;
+
+        // No ar: recolhe as patinhas suavemente para tras sob o corpo
+        float hip_x_air  = 0.36f + std::sin(anim.time * 6.0f + side * 1.5f) * 0.08f;
+        float knee_x_air = 0.58f;
+
+        float hip_x  = hip_x_ground * ground + hip_x_air * air;
+        float knee_x = knee_x_ground * ground + knee_x_air * air;
+
+        Mat4 m_hip = Mat4::multiply(m_pelvis, rotate_around_pivot(piv(b_hip), Mat4::rotate_x(hip_x)));
+        Mat4 m_knee = Mat4::multiply(m_hip, rotate_around_pivot(piv(b_knee), Mat4::rotate_x(knee_x)));
+        out_bones[b_hip]  = m_hip;
+        out_bones[b_knee] = m_knee;
+    }
+    (void)h;
 }
 
 void GlRenderer::draw_skinned_mesh(
