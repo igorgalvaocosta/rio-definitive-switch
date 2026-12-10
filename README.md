@@ -16,7 +16,11 @@ Projeto open-source de engenharia reversa, preservação técnica e desenvolvime
   - **Extrator 3D multi-submesh (`EXMesh`):** Blu completo (`3.668` verts / `4.956` tris, 90 ossos + cabeça morph) e Jade completa (`3.823` verts / `5.180` tris) renderizados com textura HD 1024×1024; arenas 3D gigantes mapeadas (até `100.052` triângulos em `0x4010027F`).
   - **Catálogo de áudio `MUSX v10` (Little-Endian):** **14/14 pacotes fechados com `end_diff = 0 B`** (`5.612` blocos / `988,8 MB` no Xbox 360; `5.577` blocos / `673,5 MB` no Wii).
   - **Testes unitários sintéticos:** `10/10` passando via `python -m unittest discover -s tools/tests -v`.
-- **Fase 3 (Setup `devkitPro` + Engine Nativa C++ Dual Windows/Switch renderizando Blu 3D em `.nro`):** Próxima etapa.
+- **Fase 3A (Toolchain `devkitPro` + Engine Nativa C++17 ARM64 + Primeiro `.nro` Switch):** **Concluída** — [docs/05_build_nintendo_switch.md](docs/05_build_nintendo_switch.md).
+  - Ambiente `MSYS2` + `devkitPro` (`devkitA64` GCC 16.1.0, `libnx 4.12.0`, `switch-mesa 20.1.0`, `switch-glad`, `deko3d`) instalado e verificado.
+  - Conversor `tools/06_build_switch_assets.py` gerando pacotes binários `.rmdl`/`.rtex` dos **8 personagens principais HD**.
+  - Primeiro executável nativo ARM64 **`rio_definitive.nro`** (`5,6 MB`, magic `NRO0`) compilado com zero warnings/erros, suportando 720p portátil / 1080p dock e Joy-Con/Pro Controller.
+- **Fase 3B / Fase 4 (Build Windows x64, HUD FPS, Arenas 3D completas, Animações Esqueletais e Áudio):** Próxima etapa.
 
 ## Estrutura de Pastas
 
@@ -40,6 +44,8 @@ Projeto open-source de engenharia reversa, preservação técnica e desenvolvime
 - `tools/03_extract_geom_textures.py` — Extrator de texturas HD de bancos `GEOM` v282 (via `.edb` ou `--iso --hashcode`).
 - `tools/04_extract_geom_meshes.py` — Extrator de malhas 3D `EXMesh` multi-submesh (`.obj`/`.mtl`, `--merge-scene`, `--preview` texturizado).
 - `tools/05_inspect_musx_audio.py` — Catalogador e extrator de bancos de áudio `MUSX v10` (Xbox 360 e Wii).
+- `tools/06_build_switch_assets.py` — Construtor de pacote binário ARM64 `.rmdl`/`.rtex` para Nintendo Switch a partir da ISO Xbox 360.
+- `tools/build_switch_nro.sh` — Script automatizado de compilação ARM64 (`rio_definitive.nro`) via MSYS2 + `devkitPro`.
 - `tools/tests/test_parsers.py` — Suíte de testes unitários sintéticos (sem depender de arquivos do jogo).
 
 ## Como Rodar os Testes
